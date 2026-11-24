@@ -100,10 +100,21 @@ pub fn draw_key_face(
 
     if let Some(font) = font {
         let content_rect = inset_rect(&fill_rect, style.label_padding);
+        let text_inset = style.outline_width_unpressed * press_scale_factor;
+        
+        let text_rect = Rect::from_xywh(
+            rect.x() + text_inset,
+            content_rect.y(),
+            (rect.width() - 2.0 * text_inset).max(1.0),
+            content_rect.height(),
+        )
+        .unwrap_or(content_rect);
+        
         draw_legend(
             pixmap,
             label,
             &content_rect,
+            &text_rect,
             style,
             font_size,
             text_color,
@@ -192,6 +203,7 @@ fn draw_legend(
     pixmap: &mut Pixmap,
     label: &str,
     content_rect: &Rect,
+    text_rect: &Rect,
     style: &KeyStyle,
     font_size: f32,
     text_color: Color,
@@ -213,13 +225,13 @@ fn draw_legend(
                 style.font_color,
                 a.depth.min(1.0),
             );
-            draw_label(pixmap, label, content_rect, color, font_size, font);
+            draw_label(pixmap, label, text_rect, color, font_size, font);
         }
         Some(a) if a.legend_mode == LegendMode::Inverting => {
             draw_label(
                 pixmap,
                 label,
-                content_rect,
+                text_rect,
                 style.inactive_font_color,
                 font_size,
                 font,
@@ -228,7 +240,7 @@ fn draw_legend(
                 draw_label_bottom_clipped(
                     pixmap,
                     label,
-                    content_rect,
+                    text_rect,
                     style.font_color,
                     font_size,
                     font,
@@ -236,7 +248,7 @@ fn draw_legend(
                 );
             }
         }
-        _ => draw_label(pixmap, label, content_rect, text_color, font_size, font),
+        _ => draw_label(pixmap, label, text_rect, text_color, font_size, font),
     }
 }
 
