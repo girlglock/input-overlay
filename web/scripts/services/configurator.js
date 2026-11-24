@@ -831,7 +831,80 @@ export class ConfiguratorMode {
         try { pickr.setColor(hexInput.value || defaultColor, true); } catch { /* ignore */ }
     }
 
+    _setupLinkedSliders() {
+        const SHACKLE = 'fill="none" stroke="currentColor" stroke-width="1.5"';
+
+        const LOCK_SVG = `<svg viewBox="0 0 10 12" aria-hidden="true"><path ${SHACKLE} d="M2.75 5.5V3.5a2.25 2.25 0 0 1 4.5 0v2"/><rect x="1" y="5.5" width="8" height="6" fill="currentColor"/></svg>`;
+
+        const UNLOCK_SVG = `<svg viewBox="0 0 10 12" aria-hidden="true"><path ${SHACKLE} d="M2.75 5.5V2.75a2.25 2.25 0 0 1 4.5 0v0.75"/><rect x="1" y="5.5" width="8" height="6" fill="currentColor"/></svg>`;
+
+        const PAIRS = [
+            ["key_border_radius_idle", "key_border_radius_pressed"],
+            ["key_outline_width_idle", "key_outline_width_pressed"],
+        ];
+
+        for (const [idA, idB] of PAIRS) {
+            const a = document.getElementById(idA);
+            const b = document.getElementById(idB);
+            const fieldA = a?.closest(".cfg-slider-field");
+            const pair = fieldA?.closest(".cfg-slider-pair");
+
+            if (!a || !b || !pair) continue;
+
+            const storageKey = `io_cfg_link_${idA}`;
+            let locked = true;
+
+            try { locked = localStorage.getItem(storageKey) !== "0"; } catch { }
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "cfg-link-lock";
+
+            const render = () => {
+                btn.innerHTML = locked ? LOCK_SVG : UNLOCK_SVG;
+                btn.classList.toggle("cfg-link-lock--on", locked);
+                btn.title = locked ? "linked: both sliders move together (click to unlink)" : "unlinked (click to link)";
+                btn.setAttribute("aria-pressed", String(locked));
+            };
+
+            render();
+
+            btn.addEventListener("click", () => {
+                locked = !locked;
+                try { localStorage.setItem(storageKey, locked ? "1" : "0"); } catch { /* ignore */ }
+                render();
+            });
+
+            pair.classList.add("cfg-slider-pair--linked");
+            fieldA.after(btn);
+
+            const last = new Map([[a, parseFloat(a.value)], [b, parseFloat(b.value)]]);
+
+            const link = (src, dst) => {
+                src.addEventListener("input", (e) => {
+                    const prev = last.get(src);
+                    const now = parseFloat(src.value);
+
+                    last.set(src, now);
+
+                    if (!locked || !e.isTrusted || Number.isNaN(prev) || Number.isNaN(now)) return;
+
+                    const min = parseFloat(dst.min), max = parseFloat(dst.max);
+                    const next = Math.min(max, Math.max(min, parseFloat(dst.value) + (now - prev)));
+
+                    dst.value = String(next);
+                    last.set(dst, parseFloat(dst.value));
+                    this.updateSliderLabel(dst);
+                }, true);
+            };
+
+            link(a, b);
+            link(b, a);
+        }
+    }
+
     setupConfigInputs() {
+        this._setupLinkedSliders();
         for (const input of document.querySelectorAll(".config-input")) {
             input.addEventListener("input", () => {
                 if (input.type === "range") this.updateSliderLabel(input);
