@@ -771,6 +771,10 @@ li {
     color: var(--text);
 }
 
+.cfg-preset-field {
+    margin-bottom: 12px;
+}
+
 .cfg-slider-pair {
     display: grid;
     grid-template-columns: 1fr 1fr;

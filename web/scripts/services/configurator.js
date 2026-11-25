@@ -1,5 +1,5 @@
 //guh
-import { KEY_CODES, MOUSE_CODES, COLOR_PICKERS, LOCAL_INSTANCE } from "../consts.js";
+import { KEY_CODES, MOUSE_CODES, COLOR_PICKERS, LOCAL_INSTANCE, StylePresets, LayoutPresets } from "../consts.js";
 import { STYLE_OVERRIDE_KEYS, SCROLL_TYPES, normalizePipeType } from "./keyLayoutParser.js";
 import { LEGACY_TO_CURRENT } from "./settingsFieldMap.js";
 import { GamepadManager } from "./gamepadManager.js";
@@ -851,10 +851,7 @@ export class ConfiguratorMode {
 
             if (!a || !b || !pair) continue;
 
-            const storageKey = `io_cfg_link_${idA}`;
             let locked = true;
-
-            try { locked = localStorage.getItem(storageKey) !== "0"; } catch { }
 
             const btn = document.createElement("button");
             btn.type = "button";
@@ -871,7 +868,6 @@ export class ConfiguratorMode {
 
             btn.addEventListener("click", () => {
                 locked = !locked;
-                try { localStorage.setItem(storageKey, locked ? "1" : "0"); } catch { /* ignore */ }
                 render();
             });
 
@@ -1058,14 +1054,41 @@ export class ConfiguratorMode {
             jsonFileInput.value = "";
         });
 
-        document.getElementById("layoutPresets")?.addEventListener("change", (e) => {
-            const presetUrl = e.target.value;
-            if (presetUrl) {
-                document.getElementById("generatedlink").value = presetUrl;
-                this.loadSettingsFromLink(false);
-                setTimeout(() => { e.target.selectedIndex = 0; }, 100);
-            }
+        this._setupPresetSelect("stylePresets", StylePresets.list, (preset) => this.applyStylePreset(preset));
+        this._setupPresetSelect("layoutPresets", LayoutPresets.list, (preset) => this.applyLayoutPreset(preset));
+    }
+
+    _setupPresetSelect(selectId, presets, apply) {
+        const select = document.getElementById(selectId);
+        
+        if (!select) return;
+        
+        presets.forEach((preset, i) => {
+            const option = document.createElement("option");
+            option.value = String(i);
+            option.textContent = preset.name;
+            select.appendChild(option);
         });
+        
+        select.addEventListener("change", () => {
+            const preset = presets[parseInt(select.value, 10)];
+            if (preset) apply(preset);
+            setTimeout(() => { select.value = ""; }, 100);
+        });
+    }
+
+    applyStylePreset(preset) {
+        this.applySettings({ ...this.getCurrentSettings(), ...preset.settings });
+        this.updateState();
+    }
+
+    applyLayoutPreset(preset) {
+        if (!this.keyLayoutParser) return;
+        this.keyLayoutDefs = this.keyLayoutParser.parseAll(preset.keyLayout);
+        this._resetKlEditorState();
+        this.keyLayoutMode = true;
+        this._syncKeyLayoutEditorUI();
+        this.updateState();
     }
 
     setupPreviewInputListeners() {

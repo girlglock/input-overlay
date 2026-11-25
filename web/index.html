@@ -252,6 +252,12 @@
                     <input type="radio" class="radiotab" name="cfgMainTab" id="cfgMainTab_style" checked>
                     <label class="label" for="cfgMainTab_style">style</label>
                     <div class="panel">
+                        <div class="cfg-field cfg-preset-field">
+                            <label class="cfg-label" for="stylePresets">style preset</label>
+                            <select class="cfg-select" id="stylePresets">
+                                <option value="" selected>choose</option>
+                            </select>
+                        </div>
                         <div class="cfg-color-grid">
                             <div class="cfg-field">
                                 <label class="cfg-label" for="key_active_bg_colorhex">active key bg</label>
@@ -598,33 +604,9 @@
             <div class="cfg-panel"
                 style="flex-shrink:0;padding:8px 14px;border-bottom:none; border-left: 1px solid var(--border-light);">
                 <div class="cfg-field">
-                    <label class="cfg-label" for="layoutPresets">preset</label>
+                    <label class="cfg-label" for="layoutPresets">layout preset</label>
                     <select class="cfg-select" id="layoutPresets">
-                        <option value="0" selected>choose</option>
-                        <option
-                            value="https://overlay.girlglock.com/?cfg=eNpdkk1u2zAQhe_iBVeqIerP7kILNW3QAi6QJga6CIKAEimZCC26JB3XByh6jKI3zBE6Q0q1ZBOCIX5vZh6fyBonX0WjlTZl3rTFihPZs8nmOsZFata8dEYfex62KcPFKQnaugvb2armBSX66JTshw5Zi4u0undho_U_0il9KrOYGMbl0ZY0JgcjrLUNU6Kk8GoPQvAyjWPyIs5KdKLne81FKftXYZzsu3GOL_HFqPeTWraX6lxWRjJ1J38KRWqtOJKSkr0-WuEMk8qK3ko4gHRnMDAle7qT3U7BgxV2p0-ecWkd6xswiKY27AwWysfHBbw800W0gIfCyotlkkfxUxRIAiQJhNJkOSEpkHQgxXq5mqAMUBZQMm3mWA1kW30ABq1oFIdxI_8B9FuoW1O0MaMnoN-HgelqeUUF0E8DfZ-inRk2gO8HS_nVWCVaZ3eydaB5-PzldruIEm_On3hUMaDVMCD2Ic2wxeIxDgxqRjnQj8N46sOa4Rbw7YCvGbprnFEgudneby7RhdSnMqbwCNVmO4pCinOhPbAGw3q4q24gsNQrRs__lf7KPB8YGM9BU6RRmvpmmPxFgFOh11e8PMsCv_VE6r-7bYxWSmD-7-B5-_P3V_j7HUz6goxeLlBobPD6Yudk1jmPY1A9_QMBqiXT">
-                            left keyboard + mouse</option>
-                        <option
-                            value="https://overlay.girlglock.com?cfg=eNp1kNFugyAUhp-mXBqhor3homt31yXNtmSXDQo6UgoGsJ1vPxBnbeM8KnA4389_oJUTV15pqQ3BVZ0XDAhFZ8lNGgKUtDo3RneKxTSkIUoMYm3ZxHRWlCyHQHdOCjUqZHUIUGvlYqIeHtBIfSMoA4Yy0VkCU9Aabq2tqOQE-qVtOWdknabgzHvJG67YRTNOhLpy44Rq_s4ZkAH29egh26l7Pjio6UXInmyNoPIofrgEpZYs7BAILrqz3BkqpOXKCt-YcL03BoOBA-29MFnhl_AiNBSfJK-dX6zQzv_fYJjifVgNNR473abtrziD44fzBGE_pnMiqhrRfM9k0SMIIUr-AVvKYm0WtddxgEX2XB-s0emI7eMJ6WTvibAT8bHczCLFJmq_3MkiFa62ckZO8O7z_TDyCc5jY6PZKPRstqUVvxs-bnevE74Z4U2WrAs8V8D7X0H-328">
-                            movement + mouse</option>
-                        <option
-                            value="https://overlay.girlglock.com?cfg=eNp1ks1ygyAUhZ9Glo4Qf9KFC5s0q2QmTTLTZQYRLRMiKWhT376gkdSEigqcy3flXMGkYd-UCC5kGpEyTgrAavxHnAemgRyTUyVFWxeDDLFpeQSGtXk1yGGSFzEEom04q28ZwtI0UIq6GYSyv0DFxTVFIZC4YK1KYQAukiqlCOY0hXqqLpQW6SwIxnx9qF-kdTRR2_qumy-V-Mx4l2aSYb5lP5SDXPDCRFIIzqJVtJGYcUVrxbQB1nR6AxCcaLfGnU6cetGruRHS0vFL9x5a6Pe7GUVLM7HRq41-DCN4e6LYR5Hug0eCWuJtSkCIfCchLbF7IOK5nzwhvcMjp2VjuQ2cgsi9NWyBbLo-sIYeCGWJvdu-kyostXSXwEmVllr9U4YnTBEpOKf3Am5mduitAu9l5WXQm0cuMXGVzLkxU2rSSG6zLA679Y0eqjDWcPDnwDG__6xsfXiCR4fOBOqCyf1U7bfZYjxZfhyOFmaJ70wwnBbJqs8_xwW5vFs0Wv4Cm3YbKA">
-                            minimal keyboard & mouse buttons</option>
-                        <option
-                            value="https://overlay.girlglock.com?cfg=eNptj8tygyAUhp8GlhkgoumCha2TVTvTmS66zKCgZUIkA9rUty9ISkwjh-vP-c6FN4P6lo3RxjLatHkhoOr5QtyhYLDmzbGzZuxFlDEPVlMYfesuyllRixxDMw5a9dcIWRsMtqYfotDOA3baXBjJoOVCjY5hBM9WOucariXD_unOUgq2Regv3vw1O3md3Kljf9NDppaflJ5YaRXX7-pHalgbLcIPw_BkRicHy5V2snfKN6CGyReA4VFOr3zygRmgz2ES4qXDxZ-AvPj9M97wddF8Q6g_EaBVcEgET0R5T6BE_SNcIj7Wc6xSIlHVPYUx2axSc_MHLdshoW_4scbILzjXWKO1tDdqm65gj8DTHpQY7OiaWKx39JAj1mZV97Uojqw3lmBa_QLdIMWF">
-                            wasd + mouse buttons</option>
-                        <option
-                            value="https://overlay.girlglock.com?cfg=eNqFltl22jAQhp_G7lU5XvDCBRdAyNIQSoE0bW96hJFBjbd4SUKfvja2RmYiu5jNsr6xpP-fsYiXs1fqxUGcji3Pt529yiLSanS16lB3xHs-pHER7etmnVTHzlLrvrtD3Tx0dntbV-MiD1jURBj61aH6cZTXDf75pR6C-G1sDNWU7FmRjXVNTVKaZZlHAjrWy9MsoXQ_NjWNxztfOncq242L1iIS7dWdfBKy4DSepIwEK_ZOA3UXB_vqylhXw7jIaJ4SFmQ0ylg5AZafygHo6jM9LcipDDxWrGn1Noyy6Xd1j4SWJ4oxK7_nm-pbsa6qU-ikw_Xmn958LHtgWOWvhgkDCOOS0HVjICVMIExE2O7AkSJDQIaXiCEflAX9LdTf1TvmYQNiXyKm6cjn4QDhIGJkdszDBcS9RIaWJus_gv4jJIfWpYcGiIYV7NAjZFGRAfX5krL1Lk3oS0ECwSnmFSLlWJWEWUI84cTpZHa_WU1m87rFGNjnmVUxHLNLrpzsIMB2Mm1uPeCgBpZF3AtQ3y6Hy40hpd6AekKWbcwhpVrJhihuECmWArZG5rU6p5WLxUBe5EaRYifAfiKsMYuUKoB6RC7mZpFiDLA7hHUzMTBfkZvNPr0SwFYIc3v0ihMa7dLSn1QsZ321bethn3ZeEGf0YwyUGo7WKeQ5PQKSHVv0TLybDNFFhlh9-pYVPwti7xmCzSarTROklSl1qUYsAWiC3MstJcVERdjg6l5bSkrtgUJLZXBLSTEfsGuEdTMHYG5wodd75iUEuUVYYykp9QeoL8jz3EZSTAh2j-t-p14BMAvEWL160ZBVW5qoVcmx5fUe5UgSZ3kaJ0dR7T4h3O6TkEY5FRVvvtzO19zlDpi8e_gB9fPsyHyRbZvbu-stD9F-HjTbCxTgL4C_cGnndpBy78D9QBz3gxTzRCoix4IhpNwrcN9xge-em3hEIkVNsISUE15Y4gJv9MwtBOwBYeAA-ZrEYSiqjTK_VqYzxZ2d_7iKi_cxPQNPaMpiUUsGuPj3KorKLi4pttmna8oOx24jmgMTzGyPeoWuDO3lqcjm2Xa9kG1vDEPKvjGh3tPdEpN8CTpoEojxTxZbTPMaLqEv93St_ZwzgIcVeFzCnxcQ3f5mjQfAS5EkQEgjsTF5mC8fP7Cj_9y9c9kd7gOnzVtX_wD42m0s">
-                            full qwerty keyboard</option>
-                        <option
-                            value="https://overlay.girlglock.com?cfg=eNp9k8tuozAUhp8G74JsEwe68IKQRh0pi5k20ixHBkxq1cUZG1rl7QsYTLi0iIv5Od85x78NyyrxwTMllaY8z6M0AKJkd2KYh5hwkLLs7aJVXeZWht0RQGBj00svFziEGKi6kqKcZihUWU3qXKT6pBBolova0C0EV82NMRmTnCJEgLlynlNM4JCu-9QFtfpErctRbwsV7F3IG90rzT8MSJXMW5Ui8K5qwyvNhDS8NKLpXVQ3iiACb_x2YrcmKfXIvj0xbqR_FUubkYeT5n6O93aM_B0mHjm0sov87-L-9FH9FYU-aR5wDnw64O8UQNvAD1cR7pDHKYIhXIvXLv55Fk92Pl4tIXlRmVdRVA59efp1PNs37KOOQh2JE5tlloE5Mp7NC-HOiVXKjPVm1C6ybqxiucMOsxnib5nCMccZEyH_e6x1Jqu0dHRyfj4NG-LeFTvPFZrJ0dX4dJ6zQ_VV3lxZNi7_y-846bdA4AchcV5ZhxcZun3f9eBSbIbykxXt3b5DTaaVlHzcSpuNG3pH6D0cvRh5EVkTw6EGGmweFnNZx7aoxeX1px5RMLwsErQuobGLIFnA9i9ZJ7d35OOSXPZNDl9Q5lKm">
-                            deadlock by @susuFPS</option>
-                        <option
-                            value="https://overlay.girlglock.com?cfg=eNp1UsGSoyAU_Bq5rYUYNDlw2El2DrO7VXuZs4WASgXBApxM9usXNMmaxLFApN_r181Dyrz8EMwoY0mZ1zkvgdR0ATKB2RaCmrJja82o-QxnAkK4qymYc-v2LtuMXkl9qdA0BaSYUtAY7a9QfECrzImgDbCUy9GRDILBCucco0qQLMPADUJwgiAER3FWohWa94YLIvWHsF7q9qo0USZyzL9DR_0fjw4a2kt1Jkoq6ek3owWojeIxQjLQm9EJb6lUTmgnw9GkPwdjy0ifdbLtVJg3xkC5F59-tIJ03g8uyb8n6DUME3wqek5baVU4LTumzPQB7wWXNKynrvqsenkcK-PSftg8lvtrTE9ginaPATNQFq3BdANcZ05TmEvnqWahd7Ffv-g59IEk-CUOhKaUSonGh02C9vH9AyW7MtmW8RsfIjilBnZ1us8qkhc0I9ll4iJFOKxwyZxFbGzOk0pxz88ylD7xozJ9YsJ7JrypPzDdk-f9uudVNn9if-F4lR0by7xVtyKH9_3PCz_FxSR7NT8XWhRwzBqlhL2R395___nqAlaOtxTYbtK8xGsq8-WEn2hm4XRKy-eWZMV23k_3gQ__AFbGMhA">
-                            Wallhack x Miku OS</option>
-                        <option
-                            value="https://overlay.girlglock.com?cfg=eNp1ks1ygyAUhZ9Glhku_nbBImkmqyw6mS7aVQYVLQ0RR7SJb18Vo9GoiDiH-x3uBVhUij8eKakK6kaJ58dIZOxJDHDbUMiiS1qoKouNDKxtMSATG6ZGdvww9gCpqpQi6x2cpG0oUVlphKR7UCrVjRIHFSwWlaYORnnBtdYRk5wCYKRzzmNqY_zw66a6oEYnE7XKRr1dKWFXIWu6LQSTH-LOJQqVjNsZCuiqKs3LggmpeaZFU4AoawoY0IXXR1Y3xtRyd-1LSJqfZdmMFnlvvsdP8wsb13L3rTYEhWPQrg_qewAb4jYjniHFiJxmiA3Bxl9kxlxOT7n01CJS5QNiHbD1drC2xApguqDrmRw98lJZPeDfsyQd2yS5AEmelEvL4qkFbkdT66xOkf4sGpCpAQAx5S-Z3AeDrylFAn-dGk9ldigOXk03VrdsKVt7eZfhxYAN9HZlk1-ZX1XrUkSXs9SGeXR43B4wV28FK2YYsTu42eIGcPf_of0Sjg">
-                            gamepad example</option>
+                        <option value="" selected>choose</option>
                     </select>
                 </div>
             </div>
