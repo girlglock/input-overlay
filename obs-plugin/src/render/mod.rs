@@ -174,6 +174,18 @@ fn merge_style_override(base: &KeyStyle, ov: Option<&StyleOverride>) -> KeyStyle
     if let Some(r) = ov.key_border_radius_pressed {
         merged.pressed_radius = r as f32;
     }
+    if let Some(r) = ov.key_glow_radius {
+        merged.glow_radius = r as f32;
+    }
+    if let Some(w) = ov.key_outline_width_idle {
+        merged.outline_width_unpressed = w as f32;
+    }
+    if let Some(w) = ov.key_outline_width_pressed {
+        merged.outline_width_pressed = w as f32;
+    }
+    if let Some(s) = ov.key_press_scale {
+        merged.press_scale = (s / 100.0) as f32;
+    }
     merged
 }
 

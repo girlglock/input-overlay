@@ -58,6 +58,10 @@ pub struct StyleOverride {
     pub key_inactive_font_color: Option<String>,
     pub key_border_radius_idle: Option<f64>,
     pub key_border_radius_pressed: Option<f64>,
+    pub key_glow_radius: Option<f64>,
+    pub key_outline_width_idle: Option<f64>,
+    pub key_outline_width_pressed: Option<f64>,
+    pub key_press_scale: Option<f64>,
 }
 
 #[allow(dead_code)]
@@ -470,6 +474,10 @@ fn parse_style_override(obj: &serde_json::Map<String, Value>) -> Option<StyleOve
         key_inactive_font_color: get_color("key_inactive_font_color"),
         key_border_radius_idle: value_to_f64_opt(style.get("key_border_radius_idle")),
         key_border_radius_pressed: value_to_f64_opt(style.get("key_border_radius_pressed")),
+        key_glow_radius: value_to_f64_opt(style.get("key_glow_radius")),
+        key_outline_width_idle: value_to_f64_opt(style.get("key_outline_width_idle")),
+        key_outline_width_pressed: value_to_f64_opt(style.get("key_outline_width_pressed")),
+        key_press_scale: value_to_f64_opt(style.get("key_press_scale")),
     };
 
     let is_empty = override_.key_inactive_bg_color.is_none()
@@ -479,7 +487,11 @@ fn parse_style_override(obj: &serde_json::Map<String, Value>) -> Option<StyleOve
         && override_.key_active_font_color.is_none()
         && override_.key_inactive_font_color.is_none()
         && override_.key_border_radius_idle.is_none()
-        && override_.key_border_radius_pressed.is_none();
+        && override_.key_border_radius_pressed.is_none()
+        && override_.key_glow_radius.is_none()
+        && override_.key_outline_width_idle.is_none()
+        && override_.key_outline_width_pressed.is_none()
+        && override_.key_press_scale.is_none();
 
     if is_empty {
         None

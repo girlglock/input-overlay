@@ -2532,36 +2532,58 @@ export class ConfiguratorMode {
                 return makeSettingRow(labelText, wrap, "kl-tree-attr--color");
             };
 
-            const makeRadiusOverrideRow = (labelText, styleKey, globalInputId) => {
+            const makeSliderOverrideRow = (labelText, styleKey, { min, max, step, format = (v) => `${v}px` }) => {
                 const wrap = document.createElement("div");
                 wrap.className = "kl-tree-slider-wrap";
 
                 const range = document.createElement("input");
                 range.type = "range";
-                range.min = "0";
-                range.max = "40";
-                range.step = "1";
+                range.min = String(min);
+                range.max = String(max);
+                range.step = String(step);
                 range.className = "cfg-range kl-tree-attr-range";
                 range.draggable = false;
 
                 const val = document.createElement("span");
                 val.className = "kl-tree-attr-rangeval";
 
-                const globalDefault = document.getElementById(globalInputId)?.value ?? "10";
-                const initial = def.style?.[styleKey] ?? globalDefault;
-                range.value = String(initial);
-                val.textContent = `${initial}px`;
+                const reset = document.createElement("button");
+                reset.type = "button";
+                reset.className = "kl-tree-override-reset";
+                reset.textContent = "×";
+                reset.title = "reset to the global value";
+
+                const refresh = () => {
+                    const overridden = def.style?.[styleKey] != null;
+                    const v = overridden ? def.style[styleKey] : (document.getElementById(styleKey)?.value ?? String(min));
+                    range.value = String(v);
+                    val.textContent = format(parseFloat(v));
+                    reset.style.visibility = overridden ? "visible" : "hidden";
+                };
+                
+                refresh();
 
                 range.addEventListener("input", () => {
-                    val.textContent = `${range.value}px`;
+                    val.textContent = format(parseFloat(range.value));
                 });
+                
                 range.addEventListener("change", () => {
                     def.style = def.style || {};
                     def.style[styleKey] = parseFloat(range.value);
+                    refresh();
+                    this._commitKeyLayoutDefs();
+                });
+                
+                reset.addEventListener("click", () => {
+                    if (!def.style) return;
+                    delete def.style[styleKey];
+                    if (!Object.keys(def.style).length) delete def.style;
+                    refresh();
                     this._commitKeyLayoutDefs();
                 });
 
-                wrap.append(range, val);
+                wrap.append(range, val, reset);
+                
                 return makeSettingRow(labelText, wrap, "kl-tree-attr--slider");
             };
 
@@ -2643,6 +2665,8 @@ export class ConfiguratorMode {
                     key_outline_color: "outline color", key_glow_color: "glow / active color",
                     key_active_font_color: "active font color", key_inactive_font_color: "inactive font color",
                     key_border_radius_idle: "border radius", key_border_radius_pressed: "pressed radius",
+                    key_glow_radius: "glow radius", key_outline_width_idle: "outline width",
+                    key_outline_width_pressed: "pressed outline width", key_press_scale: "press scale",
                 };
                 const HISTORY_STYLE_LABELS = {
                     key_inactive_bg_color: "lane background", key_active_bg_color: "press bar color",
@@ -2651,17 +2675,22 @@ export class ConfiguratorMode {
                 };
                 const isHistory = def.type === "input_history";
                 const STYLE_LABELS = isHistory ? HISTORY_STYLE_LABELS : KEY_STYLE_LABELS;
-                const RADIUS_GLOBAL_ID = {
-                    key_border_radius_idle: "key_border_radius_idle",
-                    key_border_radius_pressed: "key_border_radius_pressed",
+
+                const SLIDER_RANGES = {
+                    key_border_radius_idle: { min: 0, max: 40, step: 1 },
+                    key_border_radius_pressed: { min: 0, max: 40, step: 1 },
+                    key_glow_radius: { min: 0, max: 80, step: 2 },
+                    key_outline_width_idle: { min: 0, max: 10, step: 0.25 },
+                    key_outline_width_pressed: { min: 0, max: 10, step: 0.25 },
+                    key_press_scale: { min: 0, max: 300, step: 5, format: (v) => `${(v / 100).toFixed(2)}x` },
                 };
 
                 const overridesList = document.createElement("ul");
                 overridesList.draggable = false; //same slider-drag-hijack concern as attrList above
                 for (const styleKey of STYLE_OVERRIDE_KEYS) {
                     if (!(styleKey in STYLE_LABELS)) continue; //e.g. input_history has no "pressed" state or label text
-                    if (styleKey in RADIUS_GLOBAL_ID) {
-                        overridesList.appendChild(makeRadiusOverrideRow(STYLE_LABELS[styleKey], styleKey, RADIUS_GLOBAL_ID[styleKey]));
+                    if (styleKey in SLIDER_RANGES) {
+                        overridesList.appendChild(makeSliderOverrideRow(STYLE_LABELS[styleKey], styleKey, SLIDER_RANGES[styleKey]));
                     } else {
                         overridesList.appendChild(makeColorOverrideRow(STYLE_LABELS[styleKey], styleKey));
                     }

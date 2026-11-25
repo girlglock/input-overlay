@@ -222,7 +222,7 @@ export class WebSocketManager {
             if (!isKey) {
                 const animDur = viz.animDuration || "0.15s";
                 el.style.setProperty("transition", `all ${animDur} cubic-bezier(0.4,0,0.2,1)`, "important");
-                el.style.setProperty("transform", isPressed ? `scale(${viz.pressScaleValue || 1.05})` : "scale(1)", "important");
+                el.style.setProperty("transform", isPressed ? `scale(${viz._pressScaleFor(el) || 1.05})` : "scale(1)", "important");
             }
         }
     }

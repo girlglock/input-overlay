@@ -2706,6 +2706,21 @@ li {
     text-align: right;
 }
 
+.kl-tree-override-reset {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    padding: 0 2px;
+    color: var(--text-3);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.kl-tree-override-reset:hover {
+    color: var(--accent);
+}
+
 .kl-tree-empty {
     padding: 16px;
     font-size: 11px;

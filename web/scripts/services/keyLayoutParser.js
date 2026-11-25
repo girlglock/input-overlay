@@ -15,6 +15,7 @@ const LABEL_ARITY = {
 export const STYLE_OVERRIDE_KEYS = [
     "key_inactive_bg_color", "key_active_bg_color", "key_outline_color", "key_glow_color",
     "key_active_font_color", "key_inactive_font_color", "key_border_radius_idle", "key_border_radius_pressed",
+    "key_glow_radius", "key_outline_width_idle", "key_outline_width_pressed", "key_press_scale",
 ];
 
 export const SCROLL_TYPES = new Set(["scroller", "scroll_updown", "scroll_up", "scroll_down"]);

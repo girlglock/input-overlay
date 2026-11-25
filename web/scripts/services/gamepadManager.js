@@ -160,7 +160,7 @@ export class GamepadManager {
                 const animDur = viz.animDuration || "0.15s";
                 const t = `all ${animDur} cubic-bezier(0.4,0,0.2,1)`;
                 el.style.setProperty("transition", t, "important");
-                el.style.setProperty("transform", isPressed ? `scale(${viz.pressScaleValue || 1.05})` : "scale(1)", "important");
+                el.style.setProperty("transform", isPressed ? `scale(${viz._pressScaleFor(el) || 1.05})` : "scale(1)", "important");
             }
         }
 

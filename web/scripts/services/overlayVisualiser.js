@@ -92,8 +92,9 @@ export class OverlayVisualiser {
             } else if (keyName === "gp_lt" || keyName === "gp_rt") {
                 el.classList.add("analog-key");
             } else {
-                const scaleY = this.pressScaleValue || 1.05;
-                const scaleX = this.pressScaleValue > 1 ? this._getPressScale(el) : scaleY;
+                const pressScale = this._pressScaleFor(el);
+                const scaleY = pressScale || 1.05;
+                const scaleX = pressScale > 1 ? this._getPressScale(el, pressScale) : scaleY;
                 el.style.setProperty("transform", `scale(${scaleX}, ${scaleY})`, "important");
             }
             activeSet.add(keyName);
@@ -190,11 +191,22 @@ export class OverlayVisualiser {
         }
     }
 
-    _getPressScale(el) {
+    _getPressScale(el, pressScale = this._pressScaleFor(el)) {
         const style = getComputedStyle(el);
         const keyWidth = parseFloat(style.getPropertyValue("--key-width")) || 50;
         const modifier = parseFloat(style.getPropertyValue("--key-width-modifier")) || 1;
-        return 1 + (this.pressScaleValue - 1) * 50 / Math.max(keyWidth * modifier, 25);
+        return 1 + (pressScale - 1) * 50 / Math.max(keyWidth * modifier, 25);
+    }
+
+    //press scale of one element: its style override if it has one, otherwise the global slider
+    _pressScaleFor(el) {
+        if (el?.classList && this._overridePressScales?.size) {
+            for (const cls of el.classList) {
+                const v = this._overridePressScales.get(cls);
+                if (v != null) return v;
+            }
+        }
+        return this.pressScaleValue;
     }
 
     applyStyles(opts) {
@@ -435,13 +447,20 @@ export class OverlayVisualiser {
         if (style.key_inactive_bg_color) idle.push(`background: ${style.key_inactive_bg_color} !important;`);
         if (style.key_outline_color) idle.push(`border-color: ${style.key_outline_color} !important;`);
         if (style.key_inactive_font_color) idle.push(`color: ${style.key_inactive_font_color} !important;`);
+        if (style.key_outline_width_idle != null) idle.push(`border-width: ${style.key_outline_width_idle}px !important;`);
 
         const active = [];
         if (style.key_border_radius_pressed != null) active.push(`border-radius: ${style.key_border_radius_pressed}px !important;`);
-        if (style.key_glow_color) {
-            const glowRadius = this._cachedOpts?.key_glow_radius ?? 24;
-            active.push(`border-color: ${style.key_glow_color} !important;`);
-            active.push(`box-shadow: 0 0 ${glowRadius}px ${style.key_glow_color} !important;`);
+        if (style.key_glow_color) active.push(`border-color: ${style.key_glow_color} !important;`);
+        if (style.key_glow_color || style.key_glow_radius != null) {
+            const glowRadius = style.key_glow_radius ?? this._cachedOpts?.key_glow_radius ?? 24;
+            const glowColor = style.key_glow_color || this._cachedOpts?.key_glow_color || "#ffffff";
+            active.push(`box-shadow: 0 0 ${glowRadius}px ${glowColor} !important;`);
+        }
+        if (style.key_outline_width_pressed != null) active.push(`border-width: ${style.key_outline_width_pressed}px !important;`);
+        if (style.key_press_scale != null && !this.analogMode) {
+            const s = parseFloat(style.key_press_scale) / 100;
+            active.push(`transform: scaleX(${s}) scaleY(${s}) !important;`);
         }
         if (style.key_active_font_color) active.push(`color: ${style.key_active_font_color} !important;`);
         if (style.key_active_bg_color) active.push(`background: ${style.key_active_bg_color} !important;`);
@@ -538,12 +557,16 @@ export class OverlayVisualiser {
         let maxRight = 0, maxBottom = 0;
         let zIdx = 0;
         let overrideCss = "";
+        this._overridePressScales = new Map();
 
         for (const item of defs) {
             if (item.type === "$") continue;
             const zi = ++zIdx;
             const overrideClass = item.style && Object.keys(item.style).length ? `kl-override-${zi}` : "";
             if (overrideClass) overrideCss += this._styleOverrideCssRules(overrideClass, item.style);
+            if (overrideClass && item.style.key_press_scale != null) {
+                this._overridePressScales.set(overrideClass, parseFloat(item.style.key_press_scale) / 100);
+            }
 
             const widthPx = item.w * U;
             const heightPx = item.h * U;
@@ -893,8 +916,9 @@ export class OverlayVisualiser {
             if (!display.classList.contains("active")) {
                 if (this.analogMode) {
                     display.style.setProperty("transition", `color ${animDur} cubic-bezier(0.4,0,0.2,1), background ${animDur} cubic-bezier(0.4,0,0.2,1), border-color ${animDur} cubic-bezier(0.4,0,0.2,1), box-shadow ${animDur} cubic-bezier(0.4,0,0.2,1), transform 0.05s cubic-bezier(0.4,0,0.2,1)`, "important");
-                    const scaleY = this.pressScaleValue || 1.05;
-                    const scaleX = this.pressScaleValue > 1 ? this._getPressScale(display) : scaleY;
+                    const pressScale = this._pressScaleFor(display);
+                    const scaleY = pressScale || 1.05;
+                    const scaleX = pressScale > 1 ? this._getPressScale(display, pressScale) : scaleY;
                     display.style.setProperty("transform", `scale(${scaleX}, ${scaleY})`, "important");
                 }
                 if (display.dataset.moveToTop === "1") display.style.zIndex = String(++this._moveToTopZCounter);
@@ -1005,8 +1029,9 @@ export class OverlayVisualiser {
                 if (effectiveDepth > 0) el.classList.add("analog-key");
                 else if (!el.classList.contains("active")) el.classList.remove("analog-key");
 
-                const maxScaleY = this.pressScaleValue || 1.05;
-                const maxScaleX = this.pressScaleValue > 1 ? this._getPressScale(el) : maxScaleY;
+                const pressScale = this._pressScaleFor(el);
+                const maxScaleY = pressScale || 1.05;
+                const maxScaleX = pressScale > 1 ? this._getPressScale(el, pressScale) : maxScaleY;
                 const scaleX = 1 + (maxScaleX - 1) * effectiveDepth;
                 const scaleY = 1 + (maxScaleY - 1) * effectiveDepth;
                 el.style.setProperty("transform", `scale(${scaleX}, ${scaleY})`, "important");
