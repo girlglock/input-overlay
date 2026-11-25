@@ -13,7 +13,7 @@ use super::text::{
     parse_img_tag, TextFont,
 };
 
-pub type GlowCache = HashMap<(i32, i32), Pixmap>;
+pub type GlowCache = HashMap<(i32, i32, u32, u32, [u32; 4]), Pixmap>;
 
 #[derive(Clone, Copy)]
 pub struct KeyStyle {
@@ -418,7 +418,13 @@ fn draw_glow(
 
     let buf_w = (rect.width().ceil() as i32 + pad * 2).max(1);
     let buf_h = (rect.height().ceil() as i32 + pad * 2).max(1);
-    let key = (buf_w, buf_h);
+    let key = (
+        buf_w,
+        buf_h,
+        radius.to_bits(),
+        glow_radius.to_bits(),
+        [glow.red().to_bits(), glow.green().to_bits(), glow.blue().to_bits(), glow.alpha().to_bits()],
+    );
 
     if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(key) {
         let Some(mut glow_buf) = Pixmap::new(buf_w as u32, buf_h as u32) else {
