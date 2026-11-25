@@ -775,6 +775,36 @@ li {
     margin-bottom: 12px;
 }
 
+.cfg-preset-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.cfg-preset-row .cfg-select {
+    flex: 1;
+    min-width: 0;
+}
+
+.cfg-save-popup {
+    position: fixed;
+    z-index: 10000;
+    width: 240px;
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid;
+    border-color: var(--border-light) var(--border-dark) var(--border-dark) var(--border-light);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+
+.cfg-save-popup .cfg-label {
+    margin-bottom: 6px;
+}
+
+.cfg-save-popup .popup-buttons {
+    margin-top: 8px;
+}
+
 .cfg-slider-pair {
     display: grid;
     grid-template-columns: 1fr 1fr;

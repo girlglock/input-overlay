@@ -254,9 +254,13 @@
                     <div class="panel">
                         <div class="cfg-field cfg-preset-field">
                             <label class="cfg-label" for="stylePresets">style preset</label>
-                            <select class="cfg-select" id="stylePresets">
-                                <option value="" selected>choose</option>
-                            </select>
+                            <div class="cfg-preset-row">
+                                <select class="cfg-select" id="stylePresets">
+                                    <option value="" selected>choose</option>
+                                </select>
+                                <button class="cfg-btn" id="saveStylePreset" type="button" title="save the current style">save</button>
+                                <button class="cfg-btn" id="deleteStylePreset" type="button" title="delete this saved style" disabled>delete</button>
+                            </div>
                         </div>
                         <div class="cfg-color-grid">
                             <div class="cfg-field">
@@ -605,9 +609,13 @@
                 style="flex-shrink:0;padding:8px 14px;border-bottom:none; border-left: 1px solid var(--border-light);">
                 <div class="cfg-field">
                     <label class="cfg-label" for="layoutPresets">layout preset</label>
-                    <select class="cfg-select" id="layoutPresets">
-                        <option value="" selected>choose</option>
-                    </select>
+                    <div class="cfg-preset-row">
+                        <select class="cfg-select" id="layoutPresets">
+                            <option value="" selected>choose</option>
+                        </select>
+                        <button class="cfg-btn" id="saveLayoutPreset" type="button" title="save the current layout">save</button>
+                        <button class="cfg-btn" id="deleteLayoutPreset" type="button" title="delete this saved layout" disabled>delete</button>
+                    </div>
                 </div>
             </div>
             <div id="klEditor"

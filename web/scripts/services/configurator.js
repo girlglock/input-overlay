@@ -5,6 +5,8 @@ import { LEGACY_TO_CURRENT } from "./settingsFieldMap.js";
 import { GamepadManager } from "./gamepadManager.js";
 
 const LAYOUT_ORIGIN = { x: 0, y: 0 };
+const SAVED_STYLES_KEY = "overlay_saved_styles";
+const SAVED_LAYOUTS_KEY = "overlay_saved_layouts";
 
 const ELEMENT_CATALOG = [
     {
@@ -683,7 +685,10 @@ export class ConfiguratorMode {
         }, Math.max(0, THROTTLE_MS - (now - this.rebuildLastFired)));
 
         clearTimeout(this.urlDebounceTimer);
-        this.urlDebounceTimer = setTimeout(() => this.updateGeneratedLink(settings), 250);
+        this.urlDebounceTimer = setTimeout(() => {
+            this.updateGeneratedLink(settings);
+            this._syncPresetSelects();
+        }, 250);
     }
 
     updateGeneratedLink(settings) {
@@ -1054,27 +1059,295 @@ export class ConfiguratorMode {
             jsonFileInput.value = "";
         });
 
-        this._setupPresetSelect("stylePresets", StylePresets.list, (preset) => this.applyStylePreset(preset));
-        this._setupPresetSelect("layoutPresets", LayoutPresets.list, (preset) => this.applyLayoutPreset(preset));
+        this._presetSelects = [];
+        this._setupPresetSelect({
+            selectId: "stylePresets", saveBtnId: "saveStylePreset", deleteBtnId: "deleteStylePreset",
+            storageKey: SAVED_STYLES_KEY, builtin: StylePresets.list, what: "style",
+            
+            apply: (preset) => this.applyStylePreset(preset),
+            
+            capture: () => {
+                const current = this.getCurrentSettings();
+                return { settings: Object.fromEntries(StylePresets.keys.map(k => [k, current[k]])) };
+            },
+            
+            normalize: (preset) => StylePresets.keys.map(k => String(preset.settings?.[k] ?? "")).join("\u0000"),
+        });
+        
+        this._setupPresetSelect({
+            selectId: "layoutPresets", saveBtnId: "saveLayoutPreset", deleteBtnId: "deleteLayoutPreset",
+            storageKey: SAVED_LAYOUTS_KEY, builtin: LayoutPresets.list, what: "layout",
+            
+            apply: (preset) => this.applyLayoutPreset(preset),
+            
+            capture: () => this.keyLayoutParser
+                ? { keyLayout: this.keyLayoutParser.serializeAll(this.keyLayoutDefs) }
+                : null,
+            
+            normalize: (preset) => this.keyLayoutParser
+                ? JSON.stringify(this.keyLayoutParser.serializeAll(this.keyLayoutParser.parseAll(preset.keyLayout ?? [])))
+                : "",
+        });
+        
+        this._syncPresetSelects();
     }
 
-    _setupPresetSelect(selectId, presets, apply) {
+    _loadSavedPresets(storageKey) {
+        try {
+            const list = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+            
+            return Array.isArray(list) ? list.filter(p => p && typeof p.name === "string") : [];
+        } catch {
+            return [];
+        }
+    }
+
+    _storeSavedPresets(storageKey, list) {
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(list));
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    _setupPresetSelect({ selectId, saveBtnId, deleteBtnId, storageKey, builtin, what, apply, capture, normalize }) {
         const select = document.getElementById(selectId);
         
         if (!select) return;
         
-        presets.forEach((preset, i) => {
-            const option = document.createElement("option");
-            option.value = String(i);
-            option.textContent = preset.name;
-            select.appendChild(option);
-        });
+        const saveBtn = document.getElementById(saveBtnId);
+        const deleteBtn = document.getElementById(deleteBtnId);
+
+        const ctl = { select, deleteBtn, saved: [], forms: new Map(), lastValue: "" };
         
+        const captureForm = () => {
+            const data = capture();
+            return data ? normalize(data) : null;
+        };
+        
+        const lookup = (value) => {
+            const name = value.slice(2);
+            
+            if (value.startsWith("b:")) return builtin.find(p => p.name === name) ?? null;
+            
+            if (value.startsWith("s:")) return ctl.saved.find(p => p.name === name) ?? null;
+            
+            return null;
+        };
+        
+        const formOf = (value) => {
+            if (!ctl.forms.has(value)) {
+                const preset = lookup(value);
+                let form = null;
+                
+                try { form = preset ? normalize(preset) : null; } catch { form = null; }
+                
+                ctl.forms.set(value, form);
+            }
+            return ctl.forms.get(value);
+        };
+
+        const fill = () => {
+            ctl.saved = this._loadSavedPresets(storageKey);
+            
+            for (const key of [...ctl.forms.keys()]) {
+                if (key.startsWith("s:") && !ctl.saved.some(p => `s:${p.name}` === key)) ctl.forms.delete(key);
+            }
+            
+            const custom = new Option("custom", "");
+            
+            custom.hidden = true;
+            select.replaceChildren(custom);
+            
+            const addGroup = (label, presets, prefix) => {
+                if (!presets.length) return;
+                const group = document.createElement("optgroup");
+                group.label = label;
+                presets.forEach(p => group.appendChild(new Option(p.name, `${prefix}${p.name}`)));
+                select.appendChild(group);
+            };
+            
+            addGroup("presets", builtin, "b:");
+            addGroup("saved", ctl.saved, "s:");
+        };
+
+        ctl.sync = () => {
+            let current;
+            
+            try { current = captureForm(); } catch { current = null; }
+            
+            let value = "";
+            
+            if (current !== null) {
+                const candidates = [ctl.lastValue, ...ctl.saved.map(p => `s:${p.name}`), ...builtin.map(p => `b:${p.name}`)];
+                value = candidates.find(v => v && lookup(v) && formOf(v) === current) ?? "";
+            }
+            
+            select.value = value;
+            
+            if (deleteBtn) deleteBtn.disabled = !value.startsWith("s:");
+        };
+
+        const remember = (value) => {
+            ctl.lastValue = value;
+            try { ctl.forms.set(value, captureForm()); } catch { /* falls back to the normalized preset */ }
+            ctl.sync();
+        };
+
+        fill();
+        this._presetSelects.push(ctl);
+
         select.addEventListener("change", () => {
-            const preset = presets[parseInt(select.value, 10)];
-            if (preset) apply(preset);
-            setTimeout(() => { select.value = ""; }, 100);
+            const value = select.value;
+            const preset = lookup(value);
+            if (!preset) return;
+            apply(preset);
+            remember(value);
         });
+
+        saveBtn?.addEventListener("click", () => {
+            const shown = select.value.startsWith("s:") ? select.value.slice(2) : "";
+            
+            this._openPresetPopup({
+                anchor: saveBtn,
+                title: `save ${what} as`,
+                initialName: shown,
+                
+                confirmLabel: (name) => ctl.saved.some(p => p.name === name) ? "overwrite" : "save",
+                
+                onConfirm: (name) => {
+                    const data = capture();
+                    if (!data) return false;
+                    const saved = this._loadSavedPresets(storageKey);
+                    const preset = { name, ...data };
+                    const idx = saved.findIndex(p => p.name === name);
+                    if (idx >= 0) saved[idx] = preset; else saved.push(preset);
+                    if (!this._storeSavedPresets(storageKey, saved)) return false;
+                    ctl.forms.delete(`s:${name}`);
+                    fill();
+                    remember(`s:${name}`);
+                    return true;
+                },
+                
+                errorText: `couldn't save ${what}`,
+            });
+        });
+
+        deleteBtn?.addEventListener("click", () => {
+            const value = select.value;
+            
+            if (!value.startsWith("s:")) return;
+            
+            const name = value.slice(2);
+            
+            this._openPresetPopup({
+                anchor: deleteBtn,
+                title: `delete saved ${what} "${name}"?`,
+                
+                confirmLabel: () => "delete",
+                
+                onConfirm: () => {
+                    const saved = this._loadSavedPresets(storageKey).filter(p => p.name !== name);
+                    if (!this._storeSavedPresets(storageKey, saved)) return false;
+                    if (ctl.lastValue === value) ctl.lastValue = "";
+                    fill();
+                    ctl.sync();
+                    return true;
+                },
+                
+                errorText: `couldn't delete ${what}`,
+            });
+        });
+    }
+
+    _syncPresetSelects() {
+        for (const ctl of this._presetSelects ?? []) ctl.sync();
+    }
+
+    _openPresetPopup({ anchor, title, initialName, confirmLabel, onConfirm, errorText }) {
+        this._closePresetPopup?.();
+        const askName = initialName !== undefined;
+
+        const popup = document.createElement("div");
+        popup.className = "cfg-save-popup";
+        const label = document.createElement("label");
+        label.className = "cfg-label";
+        label.textContent = title;
+        popup.appendChild(label);
+
+        let input = null;
+        
+        if (askName) {
+            input = document.createElement("input");
+            input.className = "cfg-input";
+            input.type = "text";
+            input.maxLength = 60;
+            input.placeholder = "name";
+            input.value = initialName;
+            label.htmlFor = input.id = "cfgPresetPopupName";
+            popup.appendChild(input);
+        }
+
+        const buttons = document.createElement("div");
+        buttons.className = "popup-buttons";
+        const okBtn = document.createElement("button");
+        okBtn.className = "cfg-btn";
+        okBtn.type = "button";
+        const cancelBtn = document.createElement("button");
+        cancelBtn.className = "cfg-btn";
+        cancelBtn.type = "button";
+        cancelBtn.textContent = "cancel";
+        buttons.append(okBtn, cancelBtn);
+        popup.appendChild(buttons);
+        document.body.appendChild(popup);
+
+        const rect = anchor.getBoundingClientRect();
+        const left = Math.min(rect.right - popup.offsetWidth, window.innerWidth - popup.offsetWidth - 8);
+        let top = rect.bottom + 4;
+        
+        if (top + popup.offsetHeight > window.innerHeight - 8) top = rect.top - popup.offsetHeight - 4;
+        
+        popup.style.left = `${Math.max(8, left)}px`;
+        popup.style.top = `${Math.max(8, top)}px`;
+
+        const name = () => input?.value.trim() ?? "";
+        
+        const refresh = () => {
+            okBtn.disabled = askName && !name();
+            okBtn.textContent = confirmLabel(name());
+        };
+        
+        refresh();
+
+        const close = () => {
+            popup.remove();
+            document.removeEventListener("pointerdown", onOutside, true);
+            document.removeEventListener("keydown", onKey, true);
+            this._closePresetPopup = null;
+        };
+        
+        const onOutside = (e) => { if (!popup.contains(e.target) && e.target !== anchor) close(); };
+        const submit = () => {
+            if (askName && !name()) return;
+            if (onConfirm(name())) close();
+            else label.textContent = errorText;
+        };
+        
+        const onKey = (e) => {
+            if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); submit(); }
+            else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+            else if (input && e.target === input) e.stopPropagation();
+        };
+
+        input?.addEventListener("input", refresh);
+        okBtn.addEventListener("click", submit);
+        cancelBtn.addEventListener("click", close);
+        document.addEventListener("pointerdown", onOutside, true);
+        document.addEventListener("keydown", onKey, true);
+        this._closePresetPopup = close;
+        
+        if (input) { input.focus(); input.select(); } else okBtn.focus();
     }
 
     applyStylePreset(preset) {

@@ -220,6 +220,15 @@ export const FONT_FAMILY_LINKS = {
 };
 
 export class StylePresets {
+    static keys = [
+        "key_active_bg_color", "key_active_font_color", "key_inactive_bg_color", "key_inactive_font_color",
+        "key_outline_color", "key_glow_color", "key_glow_radius",
+        "key_border_radius_idle", "key_border_radius_pressed", "key_outline_width_idle", "key_outline_width_pressed",
+        "key_press_scale", "key_animation_speed", "key_font_family", "key_bold_font", "analog_legend_fill_mode",
+        "mouse_pad_texture_url", "mouse_pad_texture_zoom", "mouse_pad_texture_opacity",
+        "mouse_show_distance", "mouse_trail_highlight_m1",
+    ];
+
     static list = [
         {
             name: "default",
