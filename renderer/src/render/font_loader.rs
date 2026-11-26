@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
-use fontdue::{Font, FontSettings};
+use super::font::Font;
 use super::{system_fonts, texture};
 pub const FONTS_DIR_NAME: &str = "fonts";
 const EXTENSIONS: [&str; 2] = ["ttf", "otf"];
@@ -154,12 +154,7 @@ fn load(family: &str, file_path: &str, bold: bool) -> Option<LoadedFont> {
         .inspect_err(|e| tracing::error!("font: failed to read {}: {e}", path.display()))
         .ok()?;
 
-    let settings = FontSettings {
-        collection_index: index,
-        ..FontSettings::default()
-    };
-
-    let font = Font::from_bytes(bytes, settings)
+    let font = Font::from_bytes(bytes, index)
         .inspect_err(|e| tracing::error!("font: failed to parse {}: {e}", path.display()))
         .ok()?;
 

@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use fontdue::{Font, FontSettings};
+use super::font::Font;
 use tiny_skia::{Color, FilterQuality, Pixmap, PixmapPaint, Rect, Transform};
 
 #[derive(Clone, Copy)]
@@ -71,13 +71,8 @@ fn load_bundled_default(bold: bool) -> Option<DefaultFont> {
 
 fn load_face(path: &std::path::Path, index: u32) -> Option<Font> {
     let bytes = std::fs::read(path).ok()?;
-    
-    let settings = FontSettings {
-        collection_index: index,
-        ..FontSettings::default()
-    };
-    
-    Font::from_bytes(bytes, settings)
+
+    Font::from_bytes(bytes, index)
         .inspect_err(|e| tracing::warn!("text: failed to parse font {}: {e}", path.display()))
         .ok()
 }
@@ -127,7 +122,7 @@ fn symbol_fallback_candidates() -> Vec<String> {
 fn load_from_candidates(paths: &[String]) -> Option<Font> {
     for path in paths {
         if let Ok(bytes) = std::fs::read(path) {
-            match Font::from_bytes(bytes, FontSettings::default()) {
+            match Font::from_bytes(bytes, 0) {
                 Ok(font) => return Some(font),
                 Err(e) => tracing::warn!("text: failed to parse font {path}: {e}"),
             }

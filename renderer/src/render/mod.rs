@@ -2,6 +2,7 @@ mod analog;
 mod blur;
 mod color;
 mod easing;
+mod font;
 mod font_loader;
 pub use font_loader::set_fonts_dir;
 mod gif_texture;
@@ -24,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
-use fontdue::Font;
+use font::Font;
 use font_loader::LoadedFont;
 use tiny_skia::{Color, Pixmap, Rect};
 
