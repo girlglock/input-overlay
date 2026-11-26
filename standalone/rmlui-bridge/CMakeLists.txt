@@ -56,5 +56,6 @@ add_library(rmlui_bridge STATIC
 	"${RMLUI_BACKENDS}/RmlUi_Platform_GLFW.cpp"
 	"${RMLUI_BACKENDS}/RmlUi_Renderer_GL3.cpp")
 target_include_directories(rmlui_bridge PRIVATE "${RMLUI_BACKENDS}")
+target_compile_definitions(rmlui_bridge PRIVATE RMLUI_NUM_MSAA_SAMPLES=0)
 find_package(OpenGL REQUIRED)
 target_link_libraries(rmlui_bridge PRIVATE RmlUi::RmlUi glfw OpenGL::GL)
