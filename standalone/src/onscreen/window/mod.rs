@@ -35,6 +35,8 @@ pub enum WindowEvent {
     Moved { x: i32, y: i32 },
     Resized { width: u32, height: u32 },
     CloseRequested,
+
+    #[cfg(target_os = "linux")]
     Closed,
 }
 

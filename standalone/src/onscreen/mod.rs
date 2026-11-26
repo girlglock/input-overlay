@@ -370,6 +370,7 @@ fn run(
 
                 WindowEvent::CloseRequested => notify(OverlayEvent::CloseRequested),
 
+                #[cfg(target_os = "linux")]
                 WindowEvent::Closed => {
                     notify(OverlayEvent::Status(OverlayStatus {
                         error: Some("the overlay window was closed".into()),
