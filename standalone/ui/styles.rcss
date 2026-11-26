@@ -14,7 +14,6 @@
 }
 
 .status-bar {
-	box-shadow: none;
 	border-top-width: 2dp;
 	border-top-color: #808080;
 }
@@ -111,8 +110,12 @@ button.key-tag {
 }
 button.key-tag:hover { color: #c00000; }
 #add-key-btn.listening, #add-key-btn.listening:hover {
-	box-shadow: #fff -1dp -1dp 0 inset, #0a0a0a 1dp 1dp 0 inset,
-		#dfdfdf -2dp -2dp 0 inset, #808080 2dp 2dp 0 inset;
+	decorator:
+		linear-gradient(270deg, #fff 1dp, #dfdfdf 1dp, #dfdfdf 2dp, transparent 2dp),
+		linear-gradient(0deg, #fff 1dp, #dfdfdf 1dp, #dfdfdf 2dp, transparent 2dp),
+		linear-gradient(90deg, #0a0a0a 1dp, #808080 1dp, #808080 2dp, transparent 2dp),
+		linear-gradient(180deg, #0a0a0a 1dp, #808080 1dp, #808080 2dp, transparent 2dp),
+		linear-gradient(180deg, #fff, #ecebe5 86%, #d8d0c4);
 }
 
 #http-host { opacity: 0.5; cursor: arrow; }
@@ -167,6 +170,15 @@ button.key-tag:hover { color: #c00000; }
 	.status-bar { border-top-color: #3a3840; }
 	.key-list { background-color: #252329; border-color: #3a3840 #252329 #252329 #3a3840; }
 	button.key-tag:hover { color: #c55815; }
+
+	#add-key-btn.listening, #add-key-btn.listening:hover {
+		decorator:
+			linear-gradient(270deg, #fff 1dp, #dfdfdf 1dp, #dfdfdf 2dp, transparent 2dp),
+			linear-gradient(0deg, #fff 1dp, #dfdfdf 1dp, #dfdfdf 2dp, transparent 2dp),
+			linear-gradient(90deg, #0a0a0a 1dp, #808080 1dp, #808080 2dp, transparent 2dp),
+			linear-gradient(180deg, #0a0a0a 1dp, #808080 1dp, #808080 2dp, transparent 2dp),
+			linear-gradient(180deg, #44424a, #38363e 86%, #2e2c34);
+	}
 }
 
 body [hidden] { display: none; }

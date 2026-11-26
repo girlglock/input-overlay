@@ -9,9 +9,11 @@ a { color: #00f; }
 .window {
 	font-size: 11dp;
 	background-color: #ece9d8;
-	box-shadow: #00138c -1dp -1dp 0dp inset, #0831d9 1dp 1dp 0dp inset,
-		#001ea0 -2dp -2dp 0dp inset, #166aee 2dp 2dp 0dp inset,
-		#003bda -3dp -3dp 0dp inset, #0855dd 3dp 3dp 0dp inset;
+	decorator:
+		linear-gradient(270deg, #00138c 1dp, #001ea0 1dp, #001ea0 2dp, #003bda 2dp, #003bda 3dp, transparent 3dp),
+		linear-gradient(0deg, #00138c 1dp, #001ea0 1dp, #001ea0 2dp, #003bda 2dp, #003bda 3dp, transparent 3dp),
+		linear-gradient(90deg, #0831d9 1dp, #166aee 1dp, #166aee 2dp, #0855dd 2dp, #0855dd 3dp, transparent 3dp),
+		linear-gradient(180deg, #0831d9 1dp, #166aee 1dp, #166aee 2dp, #0855dd 2dp, #0855dd 3dp, transparent 3dp);
 	border-top-left-radius: 8dp;
 	border-top-right-radius: 8dp;
 	padding: 0 0 3dp;
@@ -51,7 +53,7 @@ a { color: #00f; }
 /* when wayland*/
 body.native-frame .title-bar { display: none; }
 body.native-frame .window {
-	box-shadow: none;
+	decorator: none;
 	border-top-left-radius: 0;
 	border-top-right-radius: 0;
 	padding: 0;
@@ -71,15 +73,17 @@ button {
 	padding: 0 12dp;
 }
 button:hover {
-	box-shadow: #fff0cf -1dp 1dp 0dp inset, #fdd889 1dp 2dp 0dp inset,
-		#fbc761 -2dp 2dp 0dp inset, #e5a01a 2dp -2dp 0dp inset;
+	decorator:
+		linear-gradient(180deg, #fff0cf 1dp, #fdd889 1dp, #fdd889 2dp, transparent 2dp),
+		linear-gradient(270deg, #fff0cf 1dp, #fbc761 1dp, #fbc761 2dp, transparent 2dp),
+		linear-gradient(90deg, #fdd889 1dp, #e5a01a 1dp, #e5a01a 2dp, transparent 2dp),
+		linear-gradient(0deg, #e5a01a 2dp, transparent 2dp),
+		linear-gradient(180deg, #fff, #ecebe5 86%, #d8d0c4);
 }
 button:active {
-	box-shadow: none;
 	decorator: linear-gradient(180deg, #cdcac3, #e3e3db 8%, #e5e5de 94%, #f2f2f1);
 }
 button[disabled]:hover, button[disabled]:active {
-	box-shadow: none;
 	decorator: linear-gradient(180deg, #fff, #ecebe5 86%, #d8d0c4);
 }
 
@@ -92,11 +96,8 @@ button[disabled]:hover, button[disabled]:active {
 	height: 21dp;
 	margin-left: 2dp;
 	background-color: #0050ee;
-	box-shadow: none;
 	border-width: 0;
 }
-.title-bar-controls button:hover,
-.title-bar-controls button:active { box-shadow: none; }
 .title-bar-controls button[aria-label=Close] { decorator: image(assets/xp/close.png); }
 .title-bar-controls button[aria-label=Close]:hover { decorator: image(assets/xp/close-hover.png); }
 .title-bar-controls button[aria-label=Close]:active { decorator: image(assets/xp/close-active.png); }
@@ -126,12 +127,14 @@ menu[role=tablist] button {
 }
 menu[role=tablist] button:hover {
 	border-top-color: #e68b2c;
-	box-shadow: #ffc73c 0 2dp 0 inset;
+	decorator:
+		linear-gradient(180deg, #ffc73c 2dp, transparent 2dp),
+		linear-gradient(180deg, #fff, #fafaf9 26%, #f0f0ea 95%, #ecebe5);
 }
 menu[role=tablist] button[aria-selected=true] {
 	padding-bottom: 2dp;
 	margin-top: -2dp;
-	decorator: none;
+	decorator: linear-gradient(180deg, #ffc73c 2dp, transparent 2dp);
 	background-color: #fcfcfe;
 	position: relative;
 	z-index: 8;
@@ -141,18 +144,21 @@ menu[role=tablist] button[aria-selected=true] {
 	border-color: #919b9c;
 	border-bottom-color: transparent;
 	border-top-color: #e68b2c;
-	box-shadow: #ffc73c 0 2dp 0 inset;
 }
 
 article[role=tabpanel] {
 	padding: 14dp;
-	decorator: linear-gradient(180deg, #fcfcfe, #f4f3ee);
+	decorator:
+		linear-gradient(180deg, #fcfcfe 1dp, transparent 1dp),
+		linear-gradient(0deg, #fcfcfe 1dp, transparent 1dp),
+		linear-gradient(90deg, #fcfcfe 1dp, transparent 1dp),
+		linear-gradient(270deg, #fcfcfe 1dp, transparent 1dp),
+		linear-gradient(180deg, #fcfcfe, #f4f3ee);
 	border-width: 1dp;
 	border-color: #919b9c;
 	position: relative;
 	z-index: 2;
 	margin-bottom: 9dp;
-	box-shadow: #fcfcfe 1dp 1dp 0 inset, #fcfcfe -1dp -1dp 0 inset, #d0cebfbf 1dp 2dp 2dp 0;
 }
 
 label, input, select, option {
@@ -188,10 +194,23 @@ input[type=checkbox]:checked {
 	decorator: image(assets/xp/checkbox-checked.png), linear-gradient(135deg, #dcdcd7, #fff);
 }
 input[type=checkbox]:hover {
-	box-shadow: #f8b636 -2dp -2dp 0 inset, #fedf9c 2dp 2dp 0 inset;
+	decorator:
+		linear-gradient(270deg, #f8b636 2dp, transparent 2dp),
+		linear-gradient(0deg, #f8b636 2dp, transparent 2dp),
+		linear-gradient(90deg, #fedf9c 2dp, transparent 2dp),
+		linear-gradient(180deg, #fedf9c 2dp, transparent 2dp),
+		linear-gradient(135deg, #dcdcd7, #fff);
+}
+input[type=checkbox]:checked:hover {
+	decorator:
+		image(assets/xp/checkbox-checked.png),
+		linear-gradient(270deg, #f8b636 2dp, transparent 2dp),
+		linear-gradient(0deg, #f8b636 2dp, transparent 2dp),
+		linear-gradient(90deg, #fedf9c 2dp, transparent 2dp),
+		linear-gradient(180deg, #fedf9c 2dp, transparent 2dp),
+		linear-gradient(135deg, #dcdcd7, #fff);
 }
 input[type=checkbox]:active {
-	box-shadow: none;
 	decorator: linear-gradient(135deg, #b0b0a7, #e3e1d2);
 }
 input[type=checkbox]:checked:active {
@@ -201,7 +220,6 @@ input[type=checkbox]:disabled, input[type=checkbox]:disabled:hover {
 	decorator: none;
 	background-color: #fff;
 	border-color: #cac8bb;
-	box-shadow: none;
 }
 input[type=checkbox]:disabled:checked { decorator: image(assets/xp/checkbox-checked-disabled.png); }
 label { line-height: 13dp; vertical-align: middle; }
@@ -221,7 +239,15 @@ select selectvalue {
 	box-sizing: border-box;
 	white-space: nowrap;
 }
-select:focus selectvalue { color: #fff; background-color: #2267cb; box-shadow: #fff 2dp 2dp 0 inset, #fff -2dp -2dp 0 inset; }
+select:focus selectvalue {
+	color: #fff;
+	background-color: #2267cb;
+	decorator:
+		linear-gradient(180deg, #fff 2dp, transparent 2dp),
+		linear-gradient(0deg, #fff 2dp, transparent 2dp),
+		linear-gradient(90deg, #fff 2dp, transparent 2dp),
+		linear-gradient(270deg, #fff 2dp, transparent 2dp);
+}
 select selectarrow {
 	width: 15dp;
 	height: 17dp;
@@ -290,7 +316,11 @@ progress {
 	padding: 1dp 2dp 1dp 0;
 	overflow: hidden;
 	background-color: #fff;
-	box-shadow: #686868 0 0 1dp 0 inset;
+	decorator:
+		linear-gradient(180deg, #686868, transparent 1dp),
+		linear-gradient(0deg, #686868, transparent 1dp),
+		linear-gradient(90deg, #686868, transparent 1dp),
+		linear-gradient(270deg, #686868, transparent 1dp);
 }
 progress fill {
 	border-radius: 2dp;
@@ -338,8 +368,11 @@ scrollbarvertical sliderbar {
 	border-width: 1dp;
 	border-color: #fff;
 	border-radius: 2dp;
-	box-shadow: #bad1fc -3dp 0 0 inset, #b7caf5 1dp 1dp 0 inset;
-	decorator: image(assets/xp/scroll-thumb.png scale-none center center);
+	decorator:
+		image(assets/xp/scroll-thumb.png scale-none center center),
+		linear-gradient(270deg, #bad1fc 3dp, transparent 3dp),
+		linear-gradient(90deg, #b7caf5 1dp, transparent 1dp),
+		linear-gradient(180deg, #b7caf5 1dp, transparent 1dp);
 }
 scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 17dp; height: 17dp; }
 scrollbarvertical sliderarrowdec { decorator: image(assets/xp/scroll-up.png); }
@@ -351,9 +384,11 @@ scrollbarvertical sliderarrowinc { decorator: image(assets/xp/scroll-down.png); 
 
 	.window, fieldset, legend { background-color: #2d2b31; }
 	.window {
-		box-shadow: #2b2a2e -1dp -1dp 0dp inset, #5a5860 1dp 1dp 0dp inset,
-			#3f3e41 -2dp -2dp 0dp inset, #6e6c74 2dp 2dp 0dp inset,
-			#4a484e -3dp -3dp 0dp inset, #57555b 3dp 3dp 0dp inset;
+		decorator:
+			linear-gradient(270deg, #2b2a2e 1dp, #3f3e41 1dp, #3f3e41 2dp, #4a484e 2dp, #4a484e 3dp, transparent 3dp),
+			linear-gradient(0deg, #2b2a2e 1dp, #3f3e41 1dp, #3f3e41 2dp, #4a484e 2dp, #4a484e 3dp, transparent 3dp),
+			linear-gradient(90deg, #5a5860 1dp, #6e6c74 1dp, #6e6c74 2dp, #57555b 2dp, #57555b 3dp, transparent 3dp),
+			linear-gradient(180deg, #5a5860 1dp, #6e6c74 1dp, #6e6c74 2dp, #57555b 2dp, #57555b 3dp, transparent 3dp);
 	}
 	.title-bar {
 		decorator: linear-gradient(180deg, #717171 0%, #6a6a6a 14%, #5a5a5a 34%, #484848 48%, #3c3c3c 52%, #303030 75%, #292929 96%, #1b1b1b 96%, #1b1b1b 100%);
@@ -376,11 +411,16 @@ scrollbarvertical sliderarrowinc { decorator: image(assets/xp/scroll-down.png); 
 		decorator: linear-gradient(180deg, #44424a, #38363e 86%, #2e2c34);
 		color: #e8e6ea;
 	}
+
 	button:hover {
-		box-shadow: #a0682059 0 0 24dp 0 inset, #c8822a4d -1dp 1dp 18dp 0 inset, #8a5a184d 1dp 2dp 18dp 0 inset;
+		decorator:
+			linear-gradient(180deg, #c8822a59, transparent 12dp),
+			linear-gradient(0deg, #a0682059, transparent 12dp),
+			linear-gradient(90deg, #a0682059, transparent 12dp),
+			linear-gradient(270deg, #a0682059, transparent 12dp),
+			linear-gradient(180deg, #44424a, #38363e 86%, #2e2c34);
 	}
 	button:active {
-		box-shadow: none;
 		decorator: linear-gradient(180deg, #201e26, #28262e 8%, #302e36 94%, #38363e);
 	}
 	button[disabled], button[disabled]:hover, button[disabled]:active {
@@ -388,7 +428,6 @@ scrollbarvertical sliderarrowinc { decorator: image(assets/xp/scroll-down.png); 
 		border-color: #404048;
 		decorator: none;
 		background-color: #2d2b33;
-		box-shadow: none;
 		font-effect: none;
 	}
 
@@ -423,9 +462,10 @@ scrollbarvertical sliderarrowinc { decorator: image(assets/xp/scroll-down.png); 
 		background-color: #242228;
 		border-color: #3a3840;
 	}
+	menu[role=tablist] button:hover { decorator: linear-gradient(180deg, #ffc73c 2dp, transparent 2dp); }
 	menu[role=tablist] button[aria-selected=true] {
 		background-color: #2d2b31;
-		box-shadow: #c55815 0 2dp 0 inset;
+		decorator: linear-gradient(180deg, #c55815 2dp, transparent 2dp);
 		border-color: #3a3840;
 		border-bottom-color: transparent;
 	}
@@ -433,7 +473,6 @@ scrollbarvertical sliderarrowinc { decorator: image(assets/xp/scroll-down.png); 
 		decorator: none;
 		background-color: #2d2b31;
 		border-color: #3a3840;
-		box-shadow: none;
 	}
 
 	.status-bar-field {
@@ -453,8 +492,11 @@ scrollbarvertical sliderarrowinc { decorator: image(assets/xp/scroll-down.png); 
 	scrollbarvertical sliderbar {
 		background-color: #636363;
 		border-color: #717171;
-		box-shadow: #616161 -3dp 0 0 inset, #5f5f5f 1dp 1dp 0 inset;
-		decorator: image(assets/zune/scroll-thumb.png scale-none center center);
+		decorator:
+			image(assets/zune/scroll-thumb.png scale-none center center),
+			linear-gradient(270deg, #616161 3dp, transparent 3dp),
+			linear-gradient(90deg, #5f5f5f 1dp, transparent 1dp),
+			linear-gradient(180deg, #5f5f5f 1dp, transparent 1dp);
 	}
 	scrollbarvertical sliderarrowdec { decorator: image(assets/zune/scroll-up.png); }
 	scrollbarvertical sliderarrowinc { decorator: image(assets/zune/scroll-down.png); }
