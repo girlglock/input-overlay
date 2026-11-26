@@ -9,10 +9,8 @@ extern "C" {
 typedef struct ui_host {
 	int (*read_file)(const char* path, const uint8_t** data, size_t* len);
 	void (*release_file)(const uint8_t* data, size_t len);
-	int (*load_image)(const char* path, uint8_t** rgba, size_t* len, int* width, int* height, uint32_t* anim_id);
+	int (*load_image)(const char* path, uint8_t** rgba, size_t* len, int* width, int* height);
 	void (*free_image)(uint8_t* rgba, size_t len);
-	int (*anim_frame)(uint32_t anim_id, double now, const uint8_t** rgba, size_t* len, double* next_in);
-	void (*anim_release)(uint32_t anim_id);
 } ui_host;
 
 enum ui_event_kind {

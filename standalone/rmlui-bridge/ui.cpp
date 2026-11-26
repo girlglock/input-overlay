@@ -153,26 +153,14 @@ static HostFileInterface g_file_interface;
 static HostSystemInterface g_system_interface;
 
 class UiRenderer : public RenderInterface_GL3 {
-	struct Anim {
-		uint32_t id;
-		int width, height;
-		double next_due;
-		uint64_t drawn_frame;
-	};
-
-	std::unordered_map<Rml::TextureHandle, Anim> anims;
-
 public:
-	uint64_t frame_no = 1;
-
 	Rml::TextureHandle LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source) override
 	{
 		uint8_t* rgba = nullptr;
 		size_t len = 0;
 		int width = 0, height = 0;
-		uint32_t anim_id = 0;
 
-		if (!g_host.load_image || !g_host.load_image(source.c_str(), &rgba, &len, &width, &height, &anim_id))
+		if (!g_host.load_image || !g_host.load_image(source.c_str(), &rgba, &len, &width, &height))
 		{
 			Rml::Log::Message(Rml::Log::LT_WARNING, "Could not load image '%s'", source.c_str());
 
@@ -185,65 +173,7 @@ public:
 
 		g_host.free_image(rgba, len);
 
-		if (handle && anim_id)
-			anims[handle] = Anim{anim_id, width, height, 0.0, frame_no};
-		else if (anim_id)
-			g_host.anim_release(anim_id);
 		return handle;
-	}
-
-	void ReleaseTexture(Rml::TextureHandle handle) override
-	{
-		auto it = anims.find(handle);
-
-		if (it != anims.end())
-		{
-			g_host.anim_release(it->second.id);
-			anims.erase(it);
-		}
-
-		RenderInterface_GL3::ReleaseTexture(handle);
-	}
-
-	void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture) override
-	{
-		auto it = anims.find(texture);
-
-		if (it != anims.end())
-			it->second.drawn_frame = frame_no;
-
-		RenderInterface_GL3::RenderGeometry(geometry, translation, texture);
-	}
-
-	double AdvanceAnimations(double now)
-	{
-		double next = std::numeric_limits<double>::infinity();
-
-		for (auto& [handle, anim] : anims)
-		{
-			if (anim.drawn_frame + 1 < frame_no)
-				continue;
-
-			if (now >= anim.next_due)
-			{
-				const uint8_t* rgba = nullptr;
-				size_t len = 0;
-				double next_in = 0.1;
-
-				if (g_host.anim_frame(anim.id, now, &rgba, &len, &next_in) && len == size_t(anim.width) * anim.height * 4)
-				{
-					glBindTexture(GL_TEXTURE_2D, GLuint(handle));
-					glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, anim.width, anim.height, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-					glBindTexture(GL_TEXTURE_2D, 0);
-				}
-
-				anim.next_due = now + std::max(next_in, 0.01);
-			}
-
-			next = std::min(next, anim.next_due - now);
-		}
-
-		return next;
 	}
 };
 
@@ -272,7 +202,6 @@ struct UiWindow {
 	double render_due = std::numeric_limits<double>::infinity();
 	double last_render = -1.0;
 	int modifiers = 0;
-	double next_anim_in = std::numeric_limits<double>::infinity();
 
 	bool dragging = false;
 	double drag_x = 0, drag_y = 0;
@@ -552,7 +481,6 @@ static bool RenderWindow(UiWindow* w)
 	if (IsMinimized(w))
 	{
 		w->dims_dirty = true;
-		w->next_anim_in = std::numeric_limits<double>::infinity();
 
 		return false;
 	}
@@ -573,18 +501,13 @@ static bool RenderWindow(UiWindow* w)
 		w->context->SetDensityIndependentPixelRatio(scale);
 	}
 
-	w->next_anim_in = w->renderer->AdvanceAnimations(glfwGetTime());
 	w->context->Update();
 	glClearColor(0, 0, 0, 0);
 	glClear(GL_COLOR_BUFFER_BIT);
 	w->renderer->BeginFrame();
 	w->context->Render();
 	w->renderer->EndFrame();
-	w->renderer->frame_no++;
-
-	const double next_update = std::min(w->context->GetNextUpdateDelay(), w->next_anim_in);
-
-	w->render_due = glfwGetTime() + next_update;
+	w->render_due = glfwGetTime() + w->context->GetNextUpdateDelay();
 
 	return true;
 }

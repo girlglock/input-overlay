@@ -1,14 +1,10 @@
 pub mod markdown;
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ffi::{c_char, c_int, CStr, CString};
-use std::io::Cursor;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use image::{AnimationDecoder, Frame, ImageResult, RgbaImage};
+use image::RgbaImage;
 
 #[derive(rust_embed::Embed)]
 #[folder = "$CARGO_MANIFEST_DIR/ui"]
@@ -20,17 +16,8 @@ pub const APP_ICON_PNG: &[u8] = include_bytes!("../../icons/icon.png");
 struct UiHost {
     read_file: extern "C" fn(*const c_char, *mut *const u8, *mut usize) -> c_int,
     release_file: extern "C" fn(*const u8, usize),
-    load_image: extern "C" fn(
-        *const c_char,
-        *mut *mut u8,
-        *mut usize,
-        *mut c_int,
-        *mut c_int,
-        *mut u32,
-    ) -> c_int,
+    load_image: extern "C" fn(*const c_char, *mut *mut u8, *mut usize, *mut c_int, *mut c_int) -> c_int,
     free_image: extern "C" fn(*mut u8, usize),
-    anim_frame: extern "C" fn(u32, f64, *mut *const u8, *mut usize, *mut f64) -> c_int,
-    anim_release: extern "C" fn(u32),
 }
 
 #[repr(C)]
@@ -173,148 +160,24 @@ fn premultiply(mut img: RgbaImage) -> Vec<u8> {
     img.into_raw()
 }
 
-type Frames = Box<dyn Iterator<Item = ImageResult<Frame>>>;
-
-#[derive(Clone, Copy)]
-enum AnimKind {
-    Apng,
-    WebP,
-}
-
-fn open_frames(kind: AnimKind, bytes: &Arc<[u8]>) -> Option<Frames> {
-    let cursor = Cursor::new(Arc::clone(bytes));
-
-    Some(match kind {
-        AnimKind::Apng => Box::new(
-            image::codecs::png::PngDecoder::new(cursor)
-                .ok()?
-                .apng()
-                .ok()?
-                .into_frames(),
-        ),
-        AnimKind::WebP => Box::new(
-            image::codecs::webp::WebPDecoder::new(cursor)
-                .ok()?
-                .into_frames(),
-        ),
-    })
-}
-
-fn anim_kind(bytes: &Arc<[u8]>) -> Option<AnimKind> {
-    match image::guess_format(bytes).ok()? {
-        image::ImageFormat::Png => {
-            let dec = image::codecs::png::PngDecoder::new(Cursor::new(Arc::clone(bytes))).ok()?;
-
-            dec.is_apng().ok()?.then_some(AnimKind::Apng)
-        }
-
-        image::ImageFormat::WebP => {
-            let dec = image::codecs::webp::WebPDecoder::new(Cursor::new(Arc::clone(bytes))).ok()?;
-
-            dec.has_animation().then_some(AnimKind::WebP)
-        }
-
-        _ => None,
-    }
-}
-
-fn frame_delay(frame: &Frame) -> f64 {
-    let (numerator, denominator) = frame.delay().numer_denom_ms();
-    let delay_ms = if denominator == 0 {
-        0.0
-    } else {
-        numerator as f64 / denominator as f64
-    };
-
-    if delay_ms <= 10.0 {
-        0.1
-    } else {
-        delay_ms / 1000.0
-    }
-}
-
-struct Anim {
-    kind: AnimKind,
-    bytes: Arc<[u8]>,
-    frames: Frames,
-    pending: Option<(RgbaImage, f64)>,
-    current: Vec<u8>,
-    shown_delay: f64,
-    next_at: Option<f64>,
-}
-
-impl Anim {
-    fn next_frame(&mut self) -> Option<(RgbaImage, f64)> {
-        for restarted in [false, true] {
-            if restarted {
-                self.frames = open_frames(self.kind, &self.bytes)?;
-            }
-
-            if let Some(Ok(frame)) = self.frames.next() {
-                let delay = frame_delay(&frame);
-
-                return Some((frame.into_buffer(), delay));
-            }
-        }
-
-        None
-    }
-}
-
-thread_local! {
-    static ANIMS: RefCell<HashMap<u32, Anim>> = RefCell::new(HashMap::new());
-}
-static NEXT_ANIM_ID: AtomicU32 = AtomicU32::new(1);
-
-fn load_image(path: &str) -> Option<(Vec<u8>, u32, u32, u32)> {
-    let bytes: Arc<[u8]> = read_ui_file(path)?.into();
-
-    if let Some(kind) = anim_kind(&bytes) {
-        let mut frames = open_frames(kind, &bytes)?;
-        let first = frames.next()?.ok()?;
-        let first_delay = frame_delay(&first);
-        let first = first.into_buffer();
-        let (width, height) = first.dimensions();
-
-        let mut anim = Anim {
-            kind,
-            bytes,
-            frames,
-            pending: None,
-            current: Vec::new(),
-            shown_delay: first_delay,
-            next_at: None,
-        };
-
-        anim.pending = anim.next_frame();
-
-        if anim.pending.is_some() {
-            let id = NEXT_ANIM_ID.fetch_add(1, Ordering::Relaxed);
-
-            ANIMS.with(|anims| anims.borrow_mut().insert(id, anim));
-            return Some((premultiply(first), width, height, id));
-        }
-
-        return Some((premultiply(first), width, height, 0));
-    }
-
+fn load_image(path: &str) -> Option<(Vec<u8>, u32, u32)> {
+    let bytes = read_ui_file(path)?;
     let img = image::load_from_memory(&bytes).ok()?.to_rgba8();
     let (width, height) = img.dimensions();
 
-    Some((premultiply(img), width, height, 0))
+    Some((premultiply(img), width, height))
 }
 
 extern "C" fn host_load_image(
     path: *const c_char,
     rgba: *mut *mut u8,
     len: *mut usize,
-    w: *mut c_int,
-    h: *mut c_int,
-    anim_id: *mut u32,
+    width_out: *mut c_int,
+    height_out: *mut c_int,
 ) -> c_int {
     let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
 
-    let Some((pixels, width, height, id)) = load_image(&path) else {
+    let Some((pixels, width, height)) = load_image(&path) else {
         return 0;
     };
 
@@ -323,9 +186,8 @@ extern "C" fn host_load_image(
     unsafe {
         *rgba = ptr;
         *len = byte_count;
-        *w = width as c_int;
-        *h = height as c_int;
-        *anim_id = id;
+        *width_out = width as c_int;
+        *height_out = height as c_int;
     }
 
     1
@@ -333,62 +195,6 @@ extern "C" fn host_load_image(
 
 extern "C" fn host_free_image(rgba: *mut u8, len: usize) {
     unsafe { unleak(rgba, len) }
-}
-
-extern "C" fn host_anim_frame(
-    id: u32,
-    now: f64,
-    rgba: *mut *const u8,
-    len: *mut usize,
-    next_in: *mut f64,
-) -> c_int {
-    ANIMS.with(|anims| anim_frame(&mut anims.borrow_mut(), id, now, rgba, len, next_in))
-}
-
-fn anim_frame(
-    anims: &mut HashMap<u32, Anim>,
-    id: u32,
-    now: f64,
-    rgba: *mut *const u8,
-    len: *mut usize,
-    next_in: *mut f64,
-) -> c_int {
-    let Some(anim) = anims.get_mut(&id) else {
-        unsafe { *next_in = f64::INFINITY };
-        return 0;
-    };
-
-    let next_at = *anim.next_at.get_or_insert(now + anim.shown_delay);
-
-    if now < next_at {
-        unsafe { *next_in = next_at - now };
-        return 0;
-    }
-
-    let Some((frame, delay)) = anim.pending.take() else {
-        unsafe { *next_in = f64::INFINITY };
-        return 0;
-    };
-
-    anim.current = premultiply(frame);
-    anim.shown_delay = delay;
-
-    let base = if now - next_at > 0.25 { now } else { next_at };
-
-    anim.next_at = Some(base + delay);
-    anim.pending = anim.next_frame();
-
-    unsafe {
-        *rgba = anim.current.as_ptr();
-        *len = anim.current.len();
-        *next_in = base + delay - now;
-    }
-
-    1
-}
-
-extern "C" fn host_anim_release(id: u32) {
-    ANIMS.with(|anims| anims.borrow_mut().remove(&id));
 }
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -403,8 +209,6 @@ pub fn init() -> bool {
         release_file: host_release_file,
         load_image: host_load_image,
         free_image: host_free_image,
-        anim_frame: host_anim_frame,
-        anim_release: host_anim_release,
     };
 
     let ok = unsafe { ui_init(&host) != 0 };
