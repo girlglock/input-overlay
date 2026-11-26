@@ -48,6 +48,15 @@ a { color: #00f; }
 .title-bar-controls { display: flex; }
 .window-body { margin: 8dp; }
 
+/* when wayland*/
+body.native-frame .title-bar { display: none; }
+body.native-frame .window {
+	box-shadow: none;
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+	padding: 0;
+}
+
 button {
 	font-family: "Pixelated MS Sans Serif";
 	font-size: 11dp;

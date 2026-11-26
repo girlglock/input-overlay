@@ -134,7 +134,9 @@ jobs:
             libxcursor-dev \
             libxi-dev \
             libgl-dev \
-            libudev-dev
+            libudev-dev \
+            libwayland-dev \
+            libxkbcommon-dev
 
       - name: setup rust
         uses: dtolnay/rust-toolchain@stable

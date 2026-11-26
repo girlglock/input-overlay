@@ -10,6 +10,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <limits>
@@ -21,6 +22,8 @@ static ui_host g_host = {};
 static std::deque<ui_event> g_events;
 static bool g_dark = false;
 static bool g_gl_loaded = false;
+//no fancy super cool larper xp titlebar on wayland because im lazy and not willing to do allthat
+static bool g_native_frame = false;
 static double g_last_frame = 0;
 static GLFWwindow* g_cursor_window = nullptr;
 //glfwTerminate clears every cursor in ui_shutdown
@@ -246,7 +249,7 @@ void WindowListener::ProcessEvent(Rml::Event& event)
 	case Rml::EventId::Change: PushEvent(window->id, UI_EVENT_CHANGE, 0, target); break;
 	case Rml::EventId::Blur: PushEvent(window->id, UI_EVENT_BLUR, 0, target); break;
 	case Rml::EventId::Mousedown:
-		if (event.GetParameter<int>("button", 0) != 0 || window->hover_edges)
+		if (g_native_frame || event.GetParameter<int>("button", 0) != 0 || window->hover_edges)
 			break;
 		for (Rml::Element* e = target; e; e = e->GetParentNode())
 		{
@@ -474,10 +477,13 @@ extern "C" int ui_init(const ui_host* host)
 {
 	g_host = *host;
 #if defined(__linux__)
-	glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+	const char* force_x11 = getenv("IO_WS_X11");
+	if (force_x11 && *force_x11 && strcmp(force_x11, "0") != 0)
+		glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
 #endif
 	if (!glfwInit())
 		return 0;
+	g_native_frame = glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
 	Rml::SetSystemInterface(&g_system_interface);
 	Rml::SetFileInterface(&g_file_interface);
 	return Rml::Initialise() ? 1 : 0;
@@ -515,9 +521,9 @@ extern "C" int ui_open_window(const char* title, int width, int height, int resi
 	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 	glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
-	glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-	glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
-	glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
+	glfwWindowHint(GLFW_RESIZABLE, g_native_frame && resizable ? GLFW_TRUE : GLFW_FALSE);
+	glfwWindowHint(GLFW_DECORATED, g_native_frame ? GLFW_TRUE : GLFW_FALSE);
+	glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, g_native_frame ? GLFW_FALSE : GLFW_TRUE);
 	glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 	glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 	glfwWindowHintString(GLFW_X11_CLASS_NAME, "input-overlay-ws");
@@ -544,7 +550,7 @@ extern "C" int ui_open_window(const char* title, int width, int height, int resi
 	auto w = std::make_unique<UiWindow>();
 	w->id = g_next_window_id++;
 	w->glfw = glfw;
-	w->resizable = resizable != 0;
+	w->resizable = resizable != 0 && !g_native_frame;
 	w->renderer = std::make_unique<UiRenderer>();
 	if (!*w->renderer)
 	{
@@ -572,19 +578,21 @@ extern "C" int ui_open_window(const char* title, int width, int height, int resi
 		glfwDestroyWindow(glfw);
 		return 0;
 	}
+	w->document->SetClass("native-frame", g_native_frame);
 	w->document->AddEventListener(Rml::EventId::Click, &w->listener);
 	w->document->AddEventListener(Rml::EventId::Change, &w->listener);
 	w->document->AddEventListener(Rml::EventId::Mousedown, &w->listener);
 	w->document->AddEventListener(Rml::EventId::Blur, &w->listener, true);
 	w->document->Show();
 
-	if (icon_rgba && icon_width > 0 && icon_height > 0)
+	if (!g_native_frame && icon_rgba && icon_width > 0 && icon_height > 0)
 	{
 		GLFWimage image = {icon_width, icon_height, const_cast<unsigned char*>(icon_rgba)};
 		glfwSetWindowIcon(glfw, 1, &image);
 	}
 
-	if (GLFWmonitor* monitor = glfwGetPrimaryMonitor())
+	GLFWmonitor* monitor = g_native_frame ? nullptr : glfwGetPrimaryMonitor();
+	if (monitor)
 	{
 		int mx, my, mw, mh, ww, wh;
 		glfwGetMonitorWorkarea(monitor, &mx, &my, &mw, &mh);

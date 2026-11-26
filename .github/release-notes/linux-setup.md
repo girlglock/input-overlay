@@ -101,7 +101,7 @@ SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=
 
 download `input-overlay-ws.AppImage` and make it executable with `chmod +x input-overlay-ws.AppImage`, then follow the steps below.
 
-1. the dependencies are X11/XWayland, OpenGL, fontconfig and FUSE. the tray icon uses StatusNotifierItem, so with GNOME you will need the AppIndicator extension to see it.. on DEs without any tray support, run `./input-overlay-ws.AppImage --notray`
+1. the dependencies are Wayland or X11, OpenGL, fontconfig and FUSE. the tray icon uses StatusNotifierItem, so with GNOME you will need the AppIndicator extension to see it.. (any other issues on GNOME are because GNOME knows best) on DEs without any tray support, run `./input-overlay-ws.AppImage --notray`
 
 2. run `./input-overlay-ws.AppImage`
 3. right-click the tray icon and open settings -> devices to pick your keyboard and mouse evdev devices
