@@ -15,10 +15,10 @@ use crate::obs::{
     OBS_TEXT_DEFAULT,
 };
 use crate::obs_helpers::{checkbox, file_path, group, info, read_str, set_visible, text};
-use crate::overlay_link::{
+use renderer::overlay_link::{
     decode_json_config, decode_link, default_layout, default_settings, DecodedLink,
 };
-use crate::render::{frame_interval, FpsCaps, Renderer};
+use renderer::render::{frame_interval, FpsCaps, Renderer};
 use io_ws_common::input_event::InputEvent;
 
 const SOURCE_ID: &[u8] = b"input-overlay-gg-video\0";
@@ -119,18 +119,22 @@ pub fn init(bus: broadcast::Sender<InputEvent>) -> bool {
         video_tick: Some(source_video_tick),
         video_render: Some(source_video_render),
     };
+
     unsafe {
         (api.register_source_s)(&info_struct, std::mem::size_of::<ObsSourceInfo>());
     }
 
     tracing::info!("native overlay video source registered");
+
     true
 }
 
 fn idle_pixmap(width: u32, height: u32) -> Pixmap {
-    let mut pm = Pixmap::new(width.max(1), height.max(1)).expect("pixmap dims are always >= 1");
-    pm.fill(Color::from_rgba8(40, 40, 40, 255));
-    pm
+    let mut pixmap = Pixmap::new(width.max(1), height.max(1)).expect("pixmap dims are always >= 1");
+
+    pixmap.fill(Color::from_rgba8(40, 40, 40, 255));
+
+    pixmap
 }
 
 unsafe extern "C" fn source_get_name(_type_data: *mut c_void) -> *const std::ffi::c_char {
@@ -161,6 +165,7 @@ unsafe extern "C" fn source_create(settings: *mut ObsData, source: *mut ObsSourc
         DEFAULT_WIDTH,
         DEFAULT_HEIGHT,
     );
+
     if render_thread.is_none() {
         tracing::error!("video_source: failed to spawn render worker thread");
     }
@@ -188,7 +193,9 @@ unsafe extern "C" fn source_create(settings: *mut ObsData, source: *mut ObsSourc
         fps_caps: FpsCaps::default(),
         canvas_fps,
     };
+
     update_from_settings(&mut data, settings);
+
     Box::into_raw(Box::new(data)) as *mut c_void
 }
 
@@ -196,18 +203,23 @@ unsafe extern "C" fn source_destroy(data: *mut c_void) {
     if data.is_null() {
         return;
     }
+
     let mut boxed = Box::from_raw(data as *mut VideoSourceData);
+
     drop(boxed.cmd_tx.take());
+
     if let Some(handle) = boxed.render_thread.take() {
         let _ = handle.join();
     }
+
     if let Some(api) = crate::obs::api() {
         if let Some(media) = boxed.media.take() {
             destroy_media(api, boxed.source, media);
         }
-        if let Some(tex) = boxed.texture.take() {
+
+        if let Some(texture) = boxed.texture.take() {
             (api.enter_graphics)();
-            (api.texture_destroy)(tex);
+            (api.texture_destroy)(texture);
             (api.leave_graphics)();
         }
     }
@@ -217,6 +229,7 @@ unsafe extern "C" fn source_get_width(data: *mut c_void) -> u32 {
     if data.is_null() {
         return 0;
     }
+
     (*(data as *mut VideoSourceData)).width
 }
 
@@ -224,6 +237,7 @@ unsafe extern "C" fn source_get_height(data: *mut c_void) -> u32 {
     if data.is_null() {
         return 0;
     }
+
     (*(data as *mut VideoSourceData)).height
 }
 
@@ -231,6 +245,7 @@ unsafe extern "C" fn source_show(data: *mut c_void) {
     if data.is_null() {
         return;
     }
+
     (*(data as *mut VideoSourceData))
         .shown
         .store(true, Ordering::Relaxed);
@@ -240,6 +255,7 @@ unsafe extern "C" fn source_hide(data: *mut c_void) {
     if data.is_null() {
         return;
     }
+
     (*(data as *mut VideoSourceData))
         .shown
         .store(false, Ordering::Relaxed);
@@ -249,6 +265,7 @@ unsafe extern "C" fn source_activate(data: *mut c_void) {
     if data.is_null() {
         return;
     }
+
     (*(data as *mut VideoSourceData))
         .active
         .store(true, Ordering::Relaxed);
@@ -258,6 +275,7 @@ unsafe extern "C" fn source_deactivate(data: *mut c_void) {
     if data.is_null() {
         return;
     }
+
     (*(data as *mut VideoSourceData))
         .active
         .store(false, Ordering::Relaxed);
@@ -267,6 +285,7 @@ unsafe extern "C" fn source_get_defaults(settings: *mut ObsData) {
     let Some(api) = crate::obs::api() else {
         return;
     };
+
     (api.data_set_default_string)(settings, c"link".as_ptr(), c"".as_ptr());
     (api.data_set_default_string)(settings, c"json_file".as_ptr(), c"".as_ptr());
     (api.data_set_default_bool)(settings, c"use_link".as_ptr(), false);
@@ -285,11 +304,14 @@ unsafe extern "C" fn on_use_link_toggled(
     let Some(api) = crate::obs::api() else {
         return false;
     };
+
     let use_link = (api.data_get_bool)(settings, c"use_link".as_ptr());
     let json_prop = (api.properties_get)(props, c"json_file".as_ptr());
     let link_prop = (api.properties_get)(props, c"link".as_ptr());
+
     set_visible(api, json_prop, !use_link);
     set_visible(api, link_prop, use_link);
+
     true
 }
 
@@ -297,41 +319,43 @@ unsafe extern "C" fn source_get_properties(data: *mut c_void) -> *mut ObsPropert
     let Some(api) = crate::obs::api() else {
         return std::ptr::null_mut();
     };
+
     let use_link_now = if data.is_null() {
         false
     } else {
         (*(data as *mut VideoSourceData)).use_link
     };
-    let p = (api.properties_create)();
+
+    let properties = (api.properties_create)();
 
     #[cfg(windows)]
     if !crate::settings_source::is_admin() {
         info(
             api,
-            p,
+            properties,
             b"admin_warn\0",
             b"\xE2\x9A\xA0\xEF\xB8\x8F OBS is not running as admin, WM_INPUT wont post messages to the OBS process while an app with admin rights is in focus.. blease consider restarting as admin :3c\0",
         );
     }
 
-    group(api, p, b"grp_overlay\0", b"Overlay\0", |g| {
+    group(api, properties, b"grp_overlay\0", b"Overlay\0", |group_properties| {
         info(
             api,
-            g,
+            group_properties,
             b"overlay_configurator\0",
             b"<a href=\"https://overlay.girlglock.com\">Open Overlay Configurator</a>\0",
         );
         
         let json_prop = file_path(
             api,
-            g,
+            group_properties,
             b"json_file\0",
             b"Config File\0",
             b"JSON Files (*.json)\0",
         );
         
-        let link_prop = text(api, g, b"link\0", b"Overlay Link\0", OBS_TEXT_DEFAULT);
-        let use_link_prop = checkbox(api, g, b"use_link\0", b"Use Web link instead\0");
+        let link_prop = text(api, group_properties, b"link\0", b"Overlay Link\0", OBS_TEXT_DEFAULT);
+        let use_link_prop = checkbox(api, group_properties, b"use_link\0", b"Use Web link instead\0");
         
         set_visible(api, json_prop, !use_link_now);
         set_visible(api, link_prop, use_link_now);
@@ -340,21 +364,21 @@ unsafe extern "C" fn source_get_properties(data: *mut c_void) -> *mut ObsPropert
         
         text(
             api,
-            g,
+            group_properties,
             b"resolution\0",
             b"Resolution (WxH)\0",
             OBS_TEXT_DEFAULT,
         );
     });
 
-    group(api, p, b"grp_advanced\0", b"Advanced\0", |g| {
+    group(api, properties, b"grp_advanced\0", b"Advanced\0", |group_properties| {
         for (key, label) in FPS_CAP_KEYS.iter().zip([
             c"Entire Overlay FPS Cap",
             c"Mousepad Background FPS Cap",
             c"Mousepad Trail FPS Cap",
             c"Input History FPS Cap",
         ]) {
-            let prop = (api.properties_add_int)(g, key.as_ptr(), label.as_ptr(), 0, MAX_FPS_CAP as i32, 1);
+            let prop = (api.properties_add_int)(group_properties, key.as_ptr(), label.as_ptr(), 0, MAX_FPS_CAP as i32, 1);
             
             if !prop.is_null() {
                 (api.property_int_set_suffix)(prop, c" fps".as_ptr());
@@ -363,19 +387,20 @@ unsafe extern "C" fn source_get_properties(data: *mut c_void) -> *mut ObsPropert
         
         info(
             api,
-            g,
+            group_properties,
             b"fps_cap_note\0",
             b"0 = the canvas FPS. caps above the canvas FPS are capped to it. if using a video bg for mousepads its recommended to cap it to something reasonable.\0",
         );
     });
 
-    p
+    properties
 }
 
 unsafe extern "C" fn source_update(data: *mut c_void, settings: *mut ObsData) {
     if data.is_null() {
         return;
     }
+
     update_from_settings(&mut *(data as *mut VideoSourceData), settings);
 }
 
@@ -383,11 +408,14 @@ fn load_from_link(link: &str) -> Option<DecodedLink> {
     if link.is_empty() {
         return None;
     }
+
     let decoded = decode_link(link);
+
     tracing::info!(
         "video_source: decoded link with {} layout element(s)",
         decoded.layout.len()
     );
+
     Some(decoded)
 }
 
@@ -395,23 +423,29 @@ fn load_from_json_file(path: &str) -> Option<DecodedLink> {
     if path.is_empty() {
         return None;
     }
+
     let json = match std::fs::read_to_string(path) {
         Ok(json) => json,
+
         Err(e) => {
             tracing::error!("video_source: failed to read JSON config file {path}: {e}");
             return None;
         }
     };
+
     match decode_json_config(&json) {
         Some(decoded) => {
             tracing::info!(
                 "video_source: decoded JSON config with {} layout element(s)",
                 decoded.layout.len()
             );
+
             Some(decoded)
         }
+
         None => {
             tracing::error!("video_source: failed to parse JSON config file {path}");
+
             None
         }
     }
@@ -455,25 +489,31 @@ fn spawn_render_worker(
 
             loop {
                 let mut shutdown = false;
+
                 loop {
                     match cmd_rx.try_recv() {
                         Ok(RenderCommand::Reconfigure(decoded)) => {
-                            let built = build_renderer(decoded.map(|b| *b));
+                            let built = build_renderer(decoded.map(|boxed| *boxed));
+
                             *video_url.lock().unwrap() = built.mouse_pad_video_url();
                             renderer = Some(built);
                         }
+
                         Ok(RenderCommand::Resize(w, h)) => {
                             width = w;
                             height = h;
                         }
+
                         Ok(RenderCommand::SetFpsCaps(new_caps)) => caps = new_caps,
                         Err(std::sync::mpsc::TryRecvError::Empty) => break,
+
                         Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                             shutdown = true;
                             break;
                         }
                     }
                 }
+
                 if shutdown {
                     break;
                 }
@@ -484,15 +524,17 @@ fn spawn_render_worker(
                 }
 
                 #[cfg(feature = "profiler")]
-                let mut profiler = crate::render::profiler::Profiler::start();
+                let mut profiler = renderer::render::profiler::Profiler::start();
 
                 let mut changed = false;
+
                 if let Some((url, frame, native_size)) = video_frame.lock().unwrap().take() {
                     if let Some(renderer) = renderer.as_mut() {
                         renderer.set_mouse_pad_video_frame(&url, &frame, native_size);
                         changed = true;
                     }
                 }
+
                 if let Some(rx) = event_rx.as_mut() {
                     loop {
                         match rx.try_recv() {
@@ -503,6 +545,7 @@ fn spawn_render_worker(
                                     }
                                 }
                             }
+
                             Err(TryRecvError::Empty) | Err(TryRecvError::Closed) => break,
                             Err(TryRecvError::Lagged(_)) => continue,
                         }
@@ -517,10 +560,11 @@ fn spawn_render_worker(
                 
                 let min_frame_time = frame_interval(caps.overlay, canvas);
 
-                changed = changed || pending || renderer.as_ref().is_some_and(|r| r.needs_constant_redraw());
+                changed = changed || pending || renderer.as_ref().is_some_and(Renderer::needs_constant_redraw);
                 
                 if changed {
                     let too_soon = last_draw.is_some_and(|last| last.elapsed() < min_frame_time);
+
                     pending = too_soon;
                     changed = !too_soon;
                 }
@@ -536,6 +580,7 @@ fn spawn_render_worker(
                                 Some(d) => profiler.record(label, d),
                                 None => profiler.mark(label),
                             });
+
                             #[cfg(not(feature = "profiler"))]
                             renderer.draw(&mut pixmap, |_, _| {});
 
@@ -547,6 +592,7 @@ fn spawn_render_worker(
                                 height,
                                 pixmap,
                             });
+
                             last_draw = Some(Instant::now());
                         }
                     }
@@ -570,7 +616,9 @@ unsafe fn update_from_settings(data: &mut VideoSourceData, settings: *mut ObsDat
     
     data.fps_caps = FpsCaps { overlay, pad_background, pad_trail, history };
     send_command(&data.cmd_tx, RenderCommand::SetFpsCaps(data.fps_caps));
+
     let size_changed = (width, height) != (data.width, data.height);
+
     data.width = width;
     data.height = height;
 
@@ -578,10 +626,12 @@ unsafe fn update_from_settings(data: &mut VideoSourceData, settings: *mut ObsDat
     let json_file = read_str(api, settings, b"json_file\0");
     let use_link = (api.data_get_bool)(settings, c"use_link".as_ptr());
     let is_first_configure = !data.configured;
+
     let source_changed = is_first_configure
         || link != data.link
         || json_file != data.json_file
         || use_link != data.use_link;
+
     if source_changed {
         data.link = link;
         data.json_file = json_file;
@@ -596,6 +646,7 @@ unsafe fn update_from_settings(data: &mut VideoSourceData, settings: *mut ObsDat
         } else {
             let path = data.json_file.clone();
             let cmd_tx = data.cmd_tx.clone();
+
             let spawned = std::thread::Builder::new()
                 .name("OverlayJsonConfig".into())
                 .spawn(move || {
@@ -605,9 +656,11 @@ unsafe fn update_from_settings(data: &mut VideoSourceData, settings: *mut ObsDat
                     );
                 })
                 .is_ok();
+
             if !spawned {
                 tracing::error!("video_source: failed to spawn JSON config load thread");
             }
+
             if is_first_configure {
                 send_command(&data.cmd_tx, RenderCommand::Reconfigure(None));
             }
@@ -625,7 +678,9 @@ unsafe extern "C" fn source_video_tick(data: *mut c_void, _seconds: f32) {
     if data.is_null() {
         return;
     }
+
     let data = &mut *(data as *mut VideoSourceData);
+
     let Some(api) = crate::obs::api() else {
         return;
     };
@@ -647,10 +702,12 @@ unsafe extern "C" fn source_video_tick(data: *mut c_void, _seconds: f32) {
 
     if data.texture_size != Some((data.width, data.height)) {
         (api.enter_graphics)();
-        if let Some(tex) = data.texture.take() {
-            (api.texture_destroy)(tex);
+
+        if let Some(texture) = data.texture.take() {
+            (api.texture_destroy)(texture);
         }
-        let tex = (api.texture_create)(
+
+        let texture = (api.texture_create)(
             data.width,
             data.height,
             GS_COLOR_FORMAT_RGBA,
@@ -658,23 +715,26 @@ unsafe extern "C" fn source_video_tick(data: *mut c_void, _seconds: f32) {
             std::ptr::null(),
             GS_TEXTURE_DYNAMIC,
         );
-        if tex.is_null() {
+
+        if texture.is_null() {
             tracing::error!("video_source: gs_texture_create failed");
             data.texture_size = None;
         } else {
-            data.texture = Some(tex);
+            data.texture = Some(texture);
             data.texture_size = Some((data.width, data.height));
             data.dirty = true;
         }
+
         (api.leave_graphics)();
     }
 
     if data.dirty {
-        if let Some(tex) = data.texture {
+        if let Some(texture) = data.texture {
             (api.enter_graphics)();
-            (api.texture_set_image)(tex, data.pixmap.data().as_ptr(), data.width * 4, false);
+            (api.texture_set_image)(texture, data.pixmap.data().as_ptr(), data.width * 4, false);
             (api.leave_graphics)();
         }
+
         data.dirty = false;
     }
 }
@@ -683,40 +743,50 @@ unsafe extern "C" fn source_video_render(data: *mut c_void, effect: *mut ObsEffe
     if data.is_null() {
         return;
     }
+
     let data = &*(data as *mut VideoSourceData);
+
     if !data.shown.load(Ordering::Relaxed) || !data.active.load(Ordering::Relaxed) {
         return;
     }
+
     let Some(api) = crate::obs::api() else {
         return;
     };
-    let Some(tex) = data.texture else {
+
+    let Some(texture) = data.texture else {
         return;
     };
 
     let param = (api.effect_get_param_by_name)(effect, c"image".as_ptr());
+
     if param.is_null() {
         return;
     }
-    (api.effect_set_texture)(param, tex);
+
+    (api.effect_set_texture)(param, texture);
 
     (api.blend_state_push)();
     (api.blend_function)(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
-    (api.draw_sprite)(tex, 0, data.width, data.height);
+    (api.draw_sprite)(texture, 0, data.width, data.height);
     (api.blend_state_pop)();
 }
 
 fn media_cache_path(url: &str) -> PathBuf {
     use std::hash::{Hash, Hasher};
+
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
+
     url.hash(&mut hasher);
+
     let ext = url
         .split(['?', '#'])
         .next()
-        .and_then(|p| p.rsplit_once('.'))
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .filter(|e| e.len() <= 4 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+        .and_then(|path| path.rsplit_once('.'))
+        .map(|(_, ext_part)| ext_part.to_ascii_lowercase())
+        .filter(|ext_part| ext_part.len() <= 4 && ext_part.chars().all(|ch| ch.is_ascii_alphanumeric()))
         .unwrap_or_else(|| "mp4".to_string());
+
     crate::plugin_config_dir()
         .join("cache")
         .join(format!("mousepad-{:016x}.{ext}", hasher.finish()))
@@ -725,35 +795,43 @@ fn media_cache_path(url: &str) -> PathBuf {
 fn start_media(url: String) -> MediaBackground {
     let (tx, rx) = std::sync::mpsc::channel();
     let fetch_url = url.clone();
+
     let spawned = std::thread::Builder::new()
         .name("MousePadVideo".into())
         .spawn(move || {
             let path = media_cache_path(&fetch_url);
-            let result = if let Some(local) = crate::render::local_media_path(&fetch_url) {
+
+            let result = if let Some(local) = renderer::render::local_media_path(&fetch_url) {
                 local
                     .is_file()
                     .then_some(local)
                     .or_else(|| {
                         tracing::warn!("mouse_pad: video file {fetch_url} not found");
+
                         None
                     })
             } else if path.is_file() {
                 Some(path)
             } else {
-                crate::render::fetch_media(&fetch_url).and_then(|bytes| {
+                renderer::render::fetch_media(&fetch_url).and_then(|bytes| {
                     std::fs::create_dir_all(path.parent()?).ok()?;
+
                     std::fs::write(&path, bytes)
                         .inspect_err(|e| tracing::warn!("mouse_pad: failed to cache video: {e}"))
                         .ok()?;
+
                     Some(path)
                 })
             };
+
             let _ = tx.send(result);
         })
         .is_ok();
+
     if !spawned {
         tracing::error!("video_source: failed to spawn video download thread");
     }
+
     MediaBackground {
         url,
         download: spawned.then_some(rx),
@@ -767,17 +845,22 @@ fn start_media(url: String) -> MediaBackground {
 
 unsafe fn destroy_media(api: &ObsApi, parent: *mut ObsSource, media: MediaBackground) {
     (api.enter_graphics)();
+
     if !media.stagesurf.is_null() {
         (api.stagesurface_destroy)(media.stagesurf);
     }
+
     if !media.texrender.is_null() {
         (api.texrender_destroy)(media.texrender);
     }
+
     (api.leave_graphics)();
+
     if !media.child.is_null() {
         if !parent.is_null() {
             (api.source_remove_active_child)(parent, media.child);
         }
+
         (api.source_release)(media.child);
     }
 }
@@ -786,31 +869,40 @@ unsafe fn create_media_source(api: &ObsApi, parent: *mut ObsSource, path: &std::
     let Ok(path) = std::ffi::CString::new(path.to_string_lossy().as_bytes()) else {
         return std::ptr::null_mut();
     };
+
     let settings = (api.data_create)();
+
     (api.data_set_string)(settings, c"local_file".as_ptr(), path.as_ptr());
     (api.data_set_bool)(settings, c"is_local_file".as_ptr(), true);
     (api.data_set_bool)(settings, c"looping".as_ptr(), true);
+
     let child = (api.source_create_private)(
         c"ffmpeg_source".as_ptr(),
         c"input-overlay mouse pad video".as_ptr(),
         settings,
     );
+
     (api.data_release)(settings);
+
     if !child.is_null() && !parent.is_null() {
         (api.source_add_active_child)(parent, child);
     }
+
     child
 }
 
 unsafe fn update_media(api: &ObsApi, data: &mut VideoSourceData) {
     let wanted = data.video_url.lock().unwrap().clone();
-    if data.media.as_ref().map(|m| &m.url) != wanted.as_ref() {
+
+    if data.media.as_ref().map(|media| &media.url) != wanted.as_ref() {
         if let Some(media) = data.media.take() {
             destroy_media(api, data.source, media);
         }
+
         *data.video_frame.lock().unwrap() = None;
         data.media = wanted.map(start_media);
     }
+
     let Some(media) = data.media.as_mut() else {
         return;
     };
@@ -820,14 +912,17 @@ unsafe fn update_media(api: &ObsApi, data: &mut VideoSourceData) {
             Ok(Some(path)) => {
                 media.download = None;
                 media.child = create_media_source(api, data.source, &path);
+
                 if media.child.is_null() {
                     tracing::warn!("mouse_pad: couldn't create a media source for the video");
                 }
             }
+
             Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => media.download = None,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
         }
     }
+
     if media.child.is_null() || data.video_frame.lock().unwrap().is_some() {
         return;
     }
@@ -836,62 +931,80 @@ unsafe fn update_media(api: &ObsApi, data: &mut VideoSourceData) {
     
     if media
         .last_readback
-        .is_some_and(|t| t.elapsed() < frame_interval(data.fps_caps.pad_background, canvas))
+        .is_some_and(|last| last.elapsed() < frame_interval(data.fps_caps.pad_background, canvas))
     {
         return;
     }
     
     media.last_readback = Some(Instant::now());
 
-    let (src_w, src_h) = ((api.source_get_width)(media.child), (api.source_get_height)(media.child));
-    if src_w == 0 || src_h == 0 {
+    let (source_width, source_height) = ((api.source_get_width)(media.child), (api.source_get_height)(media.child));
+
+    if source_width == 0 || source_height == 0 {
         return;
     }
-    let scale = (VIDEO_MAX_WIDTH as f32 / src_w as f32).min(1.0);
-    let w = ((src_w as f32 * scale).round() as u32).max(1);
-    let h = ((src_h as f32 * scale).round() as u32).max(1);
+
+    let scale = (VIDEO_MAX_WIDTH as f32 / source_width as f32).min(1.0);
+    let width = ((source_width as f32 * scale).round() as u32).max(1);
+    let height = ((source_height as f32 * scale).round() as u32).max(1);
 
     (api.enter_graphics)();
+
     if media.texrender.is_null() {
         media.texrender = (api.texrender_create)(GS_COLOR_FORMAT_RGBA, GS_ZS_NONE);
     }
-    if media.stage_size != (w, h) {
+
+    if media.stage_size != (width, height) {
         if !media.stagesurf.is_null() {
             (api.stagesurface_destroy)(media.stagesurf);
         }
-        media.stagesurf = (api.stagesurface_create)(w, h, GS_COLOR_FORMAT_RGBA);
-        media.stage_size = (w, h);
+
+        media.stagesurf = (api.stagesurface_create)(width, height, GS_COLOR_FORMAT_RGBA);
+        media.stage_size = (width, height);
     }
+
     let mut frame = None;
+
     if !media.texrender.is_null() && !media.stagesurf.is_null() {
         (api.texrender_reset)(media.texrender);
-        if (api.texrender_begin)(media.texrender, w, h) {
+
+        if (api.texrender_begin)(media.texrender, width, height) {
             let clear = Vec4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
+
             (api.clear)(GS_CLEAR_COLOR, &clear, 0.0, 0);
-            (api.ortho)(0.0, src_w as f32, 0.0, src_h as f32, -100.0, 100.0);
+            (api.ortho)(0.0, source_width as f32, 0.0, source_height as f32, -100.0, 100.0);
             (api.blend_state_push)();
             (api.blend_function)(GS_BLEND_ONE, GS_BLEND_ZERO);
             (api.source_video_render)(media.child);
             (api.blend_state_pop)();
             (api.texrender_end)(media.texrender);
         }
-        let tex = (api.texrender_get_texture)(media.texrender);
-        if !tex.is_null() {
-            (api.stage_texture)(media.stagesurf, tex);
+
+        let texture = (api.texrender_get_texture)(media.texrender);
+
+        if !texture.is_null() {
+            (api.stage_texture)(media.stagesurf, texture);
+
             let mut ptr: *mut u8 = std::ptr::null_mut();
             let mut linesize: u32 = 0;
+
             if (api.stagesurface_map)(media.stagesurf, &mut ptr, &mut linesize) {
-                let row = (w * 4) as usize;
-                let mut pixels = Vec::with_capacity(row * h as usize);
-                for y in 0..h as usize {
+                let row = (width * 4) as usize;
+                let mut pixels = Vec::with_capacity(row * height as usize);
+
+                for y in 0..height as usize {
                     pixels.extend_from_slice(std::slice::from_raw_parts(ptr.add(y * linesize as usize), row));
                 }
+
                 (api.stagesurface_unmap)(media.stagesurf);
-                frame = image::RgbaImage::from_raw(w, h, pixels).map(|img| (media.url.clone(), img, (src_w, src_h)));
+                frame = image::RgbaImage::from_raw(width, height, pixels)
+                    .map(|img| (media.url.clone(), img, (source_width, source_height)));
             }
         }
     }
+
     (api.leave_graphics)();
+
     if frame.is_some() {
         *data.video_frame.lock().unwrap() = frame;
     }
@@ -899,20 +1012,25 @@ unsafe fn update_media(api: &ObsApi, data: &mut VideoSourceData) {
 
 unsafe fn obs_canvas_fps(api: &ObsApi) -> f64 {
     let video = (api.get_video)();
+
     if video.is_null() {
         return 0.0;
     }
+
     (api.video_output_get_frame_rate)(video)
 }
 
-fn parse_resolution(s: &str) -> (u32, u32) {
-    let s = s.trim().to_lowercase();
-    if let Some((w, h)) = s.split_once('x') {
-        if let (Ok(w), Ok(h)) = (w.trim().parse::<i64>(), h.trim().parse::<i64>()) {
-            let w = w.clamp(MIN_DIMENSION as i64, MAX_DIMENSION as i64) as u32;
-            let h = h.clamp(MIN_DIMENSION as i64, MAX_DIMENSION as i64) as u32;
-            return (w, h);
+fn parse_resolution(text: &str) -> (u32, u32) {
+    let text = text.trim().to_lowercase();
+
+    if let Some((width, height)) = text.split_once('x') {
+        if let (Ok(width), Ok(height)) = (width.trim().parse::<i64>(), height.trim().parse::<i64>()) {
+            let width = width.clamp(MIN_DIMENSION as i64, MAX_DIMENSION as i64) as u32;
+            let height = height.clamp(MIN_DIMENSION as i64, MAX_DIMENSION as i64) as u32;
+
+            return (width, height);
         }
     }
+
     (DEFAULT_WIDTH, DEFAULT_HEIGHT)
 }

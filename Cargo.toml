@@ -1,7 +1,8 @@
 [workspace]
 members = [
     "common",
-    "ws-server",
+    "renderer",
+    "standalone",
     "obs-plugin",
 ]
 resolver = "2"

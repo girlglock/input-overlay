@@ -144,8 +144,8 @@ jobs:
       - name: rust cache
         uses: Swatinem/rust-cache@v2
 
-      - name: build ws-server binary
-        run: cargo build --release --package input-overlay-ws
+      - name: build standalone binary
+        run: cargo build --release --package input-overlay-standalone
 
       - name: build AppImage
         run: |
@@ -153,11 +153,11 @@ jobs:
           chmod +x appimagetool
           mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/32x32/apps AppDir/usr/share/applications
           cp target/release/input-overlay-ws AppDir/usr/bin/
-          cp ws-server/icons/icon.png AppDir/input-overlay-ws.png
-          cp ws-server/icons/icon.png AppDir/usr/share/icons/hicolor/32x32/apps/input-overlay-ws.png
+          cp standalone/icons/icon.png AppDir/input-overlay-ws.png
+          cp standalone/icons/icon.png AppDir/usr/share/icons/hicolor/32x32/apps/input-overlay-ws.png
           ln -s input-overlay-ws.png AppDir/.DirIcon
           ln -s usr/bin/input-overlay-ws AppDir/AppRun
-          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Input Overlay WS' \
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Input Overlay' \
             'Exec=input-overlay-ws' 'Icon=input-overlay-ws' 'Categories=Utility;' 'Terminal=false' \
             'StartupWMClass=input-overlay-ws' \
             > AppDir/input-overlay-ws.desktop

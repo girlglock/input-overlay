@@ -96,7 +96,7 @@ SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=
 </details>
 
 <details>
-<summary><b>standalone ws server setup (experimental)</b></summary>
+<summary><b>standalone app setup</b></summary>
 <br>
 
 download `input-overlay-ws.AppImage` and make it executable with `chmod +x input-overlay-ws.AppImage`, then follow the steps below.

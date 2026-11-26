@@ -4,6 +4,7 @@ use std::path::Path;
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(default)]
 pub struct Config {
+    pub ws_enabled: bool,
     pub host: String,
     pub port: u16,
     pub auth_token: String,
@@ -20,11 +21,68 @@ pub struct Config {
     pub dismissed_update_versions: Vec<String>,
     pub theme: Option<String>,
     pub flush_hz: u32,
+
+    #[serde(skip_serializing_if = "OverlayConfig::is_default")]
+    pub overlay: OverlayConfig,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct OverlayConfig {
+    pub enabled: bool,
+    pub use_link: bool,
+    pub link: String,
+    pub json_file: String,
+    pub resolution: String,
+
+    //empty is primary monitor
+    pub monitor: String,
+    pub x: i32,
+    pub y: i32,
+    pub locked: bool,
+
+    pub window_mode: bool,
+    pub background: String,
+
+    //0 is the monitors hz.. whatever is the hz is also max
+    pub fps_cap_overlay: u32,
+    pub fps_cap_pad_background: u32,
+    pub fps_cap_pad_trail: u32,
+    pub fps_cap_history: u32,
+}
+
+impl Default for OverlayConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            use_link: false,
+            link: String::new(),
+            json_file: String::new(),
+            resolution: "512x512".to_string(),
+            monitor: String::new(),
+            x: 40,
+            y: 40,
+            locked: true,
+            window_mode: false,
+            background: "#00ff00".to_string(),
+            fps_cap_overlay: 0,
+            fps_cap_pad_background: 0,
+            fps_cap_pad_trail: 0,
+            fps_cap_history: 0,
+        }
+    }
+}
+
+impl OverlayConfig {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
+            ws_enabled: true,
             host: "localhost".to_string(),
             port: 4455,
             auth_token: String::new(),
@@ -41,6 +99,7 @@ impl Default for Config {
             dismissed_update_versions: Vec::new(),
             theme: None,
             flush_hz: 125,
+            overlay: OverlayConfig::default(),
         }
     }
 }
@@ -52,13 +111,16 @@ pub fn load(path: &Path) -> Config {
                 Ok(cfg) => return cfg,
                 Err(e) => tracing::error!("config parse error: {e}"),
             },
+
             Err(e) => tracing::error!("config read error: {e}"),
         }
     }
+
     Config::default()
 }
 
 pub fn save(path: &Path, config: &Config) -> std::io::Result<()> {
     let json = serde_json::to_string_pretty(config).expect("config serialize failed");
+
     std::fs::write(path, json)
 }

@@ -142,7 +142,7 @@ outputs:
 <summary><b>standalone app only</b></summary>
 
 ```bash
-cargo build --release --package input-overlay-ws
+cargo build --release --package input-overlay-standalone
 ```
 
 output: `target/release/input-overlay-ws` (or with `.exe` on bimbows)

@@ -1,7 +1,5 @@
 mod obs;
 mod obs_helpers;
-mod overlay_link;
-mod render;
 mod settings_source;
 mod video_source;
 
@@ -22,8 +20,10 @@ pub const GAMEPAD_FLUSH_HZ: u32 = 64;
 struct PluginState {
     _runtime: tokio::runtime::Runtime,
     _relay_task: tokio::task::JoinHandle<()>,
+
     #[cfg(windows)]
     raw_input: Option<services::windows::raw_input::RawInputThread>,
+
     #[cfg(target_os = "linux")]
     evdev: Option<services::linux::evdev_input::EvdevInputThread>,
     analog: Option<services::analog::AnalogThread>,
@@ -58,23 +58,28 @@ pub extern "C" fn obs_module_load() -> bool {
     let log_guard = setup_logging();
 
     let config_dir = plugin_config_dir();
+
     if let Err(e) = std::fs::create_dir_all(&config_dir) {
         eprintln!("input-overlay: failed to create config dir: {e}");
         return false;
     }
 
     let config_path = config_dir.join("config.json");
+
     migrate_legacy_config(&config_path);
+
     let cfg = services::config::load(&config_path);
 
     let analog_kb = cfg.analog_keyboard.clone();
     let gamepad_dev = cfg.gamepad_device.clone();
+
     #[cfg(target_os = "linux")]
     let (kbd_dev, mouse_dev, min_delta) = (
         cfg.linux_evdev_keyboard_device.clone(),
         cfg.linux_raw_mouse_device.clone(),
         cfg.raw_mouse_min_delta,
     );
+
     #[cfg(windows)]
     let min_delta = cfg.raw_mouse_min_delta;
 
@@ -85,6 +90,7 @@ pub extern "C" fn obs_module_load() -> bool {
         .build()
     {
         Ok(r) => r,
+
         Err(e) => {
             tracing::error!("failed to create tokio runtime: {e}");
             return false;
@@ -99,6 +105,7 @@ pub extern "C" fn obs_module_load() -> bool {
     services::gamepad::set_output(input_tx.clone(), &gamepad_dev, GAMEPAD_FLUSH_HZ);
 
     let relay_bus = bus_tx.clone();
+
     let relay_task = runtime.spawn(async move {
         while let Some(event) = input_rx.recv().await {
             let _ = relay_bus.send(event);
@@ -139,8 +146,10 @@ pub extern "C" fn obs_module_load() -> bool {
     *PLUGIN_STATE.lock().unwrap() = Some(PluginState {
         _runtime: runtime,
         _relay_task: relay_task,
+
         #[cfg(windows)]
         raw_input,
+
         #[cfg(target_os = "linux")]
         evdev,
         analog,
@@ -148,6 +157,7 @@ pub extern "C" fn obs_module_load() -> bool {
     });
 
     tracing::info!("input-overlay plugin loaded");
+
     true
 }
 
@@ -155,20 +165,24 @@ pub extern "C" fn obs_module_load() -> bool {
 #[cfg_attr(not(windows), allow(unused_mut))]
 pub extern "C" fn obs_module_unload() {
     settings_source::shutdown();
+
     let state = PLUGIN_STATE.lock().unwrap().take();
-    if let Some(mut s) = state {
-        s._relay_task.abort();
+
+    if let Some(mut state) = state {
+        state._relay_task.abort();
 
         #[cfg(windows)]
-        if let Some(mut ri) = s.raw_input.take() {
-            ri.stop();
+        if let Some(mut raw_input) = state.raw_input.take() {
+            raw_input.stop();
         }
 
-        drop(s.analog);
+        drop(state.analog);
+
         #[cfg(target_os = "linux")]
-        drop(s.evdev);
-        drop(s._runtime);
+        drop(state.evdev);
+        drop(state._runtime);
     }
+
     tracing::info!("input-overlay plugin unloaded");
 }
 
@@ -228,7 +242,7 @@ fn migrate_legacy_config(config_path: &std::path::Path) {
     
     let Some(legacy) = plugin_config_dir()
         .parent()
-        .map(|p| p.join(LEGACY_CONFIG_DIR_NAME).join("config.json"))
+        .map(|dir| dir.join(LEGACY_CONFIG_DIR_NAME).join("config.json"))
     else {
         return;
     };
@@ -246,6 +260,7 @@ pub fn plugin_config_dir() -> PathBuf {
     let base = std::env::var("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
+
     base.join("obs-studio")
         .join("plugin_config")
         .join(CONFIG_DIR_NAME)
@@ -256,6 +271,7 @@ pub fn plugin_config_dir() -> PathBuf {
     let base = std::env::var("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
+
     base.join(".config")
         .join("obs-studio")
         .join("plugin_config")

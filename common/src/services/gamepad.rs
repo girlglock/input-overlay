@@ -37,15 +37,18 @@ struct Shared {
 
 fn shared() -> &'static Mutex<Shared> {
     static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();
+
     SHARED.get_or_init(|| Mutex::new(Shared::default()))
 }
 
 pub fn ensure_running() {
     static START: Once = Once::new();
+
     START.call_once(|| {
         let spawned = std::thread::Builder::new()
             .name("Gamepad".into())
             .spawn(service_thread);
+
         if let Err(e) = spawned {
             tracing::error!("gamepad: failed to spawn thread: {e}");
         }
@@ -53,8 +56,9 @@ pub fn ensure_running() {
 }
 
 pub fn devices() -> (u64, Vec<GamepadInfo>) {
-    let s = shared().lock().unwrap();
-    (s.revision, s.devices.clone())
+    let state = shared().lock().unwrap();
+
+    (state.revision, state.devices.clone())
 }
 
 //filter is "all" or a gamepad id
@@ -63,7 +67,9 @@ pub fn set_output(tx: UnboundedSender<InputEvent>, filter: &str, flush_hz: u32) 
         clear_output();
         return;
     }
+
     ensure_running();
+
     shared().lock().unwrap().output = Some(Output {
         tx,
         filter: filter.to_string(),
@@ -97,8 +103,9 @@ fn cstr(p: *const c_char) -> String {
 
 //sdl button -> w3c
 fn map_button(button: u8) -> Option<u8> {
-    let b = SDL_GamepadButton(button as i32);
-    Some(match b {
+    let sdl_button = SDL_GamepadButton(button as i32);
+
+    Some(match sdl_button {
         SDL_GAMEPAD_BUTTON_SOUTH => 0,
         SDL_GAMEPAD_BUTTON_EAST => 1,
         SDL_GAMEPAD_BUTTON_WEST => 2,
@@ -124,8 +131,9 @@ enum MappedAxis {
 }
 
 fn map_axis(axis: u8) -> Option<MappedAxis> {
-    let a = SDL_GamepadAxis(axis as i32);
-    Some(match a {
+    let sdl_axis = SDL_GamepadAxis(axis as i32);
+
+    Some(match sdl_axis {
         SDL_GAMEPAD_AXIS_LEFTX => MappedAxis::Stick(0),
         SDL_GAMEPAD_AXIS_LEFTY => MappedAxis::Stick(1),
         SDL_GAMEPAD_AXIS_RIGHTX => MappedAxis::Stick(2),
@@ -138,9 +146,12 @@ fn map_axis(axis: u8) -> Option<MappedAxis> {
 
 fn guid_string(instance: SDL_JoystickID) -> String {
     let mut buf = [0 as c_char; 33];
+
     unsafe {
         let guid = SDL_GetGamepadGUIDForID(instance);
+
         SDL_GUIDToString(guid, buf.as_mut_ptr(), buf.len() as i32);
+
         cstr(buf.as_ptr())
     }
 }
@@ -156,22 +167,26 @@ impl Service {
         let mut list: Vec<GamepadInfo> = self
             .pads
             .values()
-            .map(|p| GamepadInfo {
-                id: p.id.clone(),
-                name: cstr(unsafe { SDL_GetGamepadName(p.handle) }),
+            .map(|pad| GamepadInfo {
+                id: pad.id.clone(),
+                name: cstr(unsafe { SDL_GetGamepadName(pad.handle) }),
             })
             .collect();
-        list.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-        let mut s = shared().lock().unwrap();
-        if s.devices != list {
-            s.devices = list;
-            s.revision += 1;
+
+        list.sort_by(|first, second| first.name.cmp(&second.name).then(first.id.cmp(&second.id)));
+
+        let mut state = shared().lock().unwrap();
+
+        if state.devices != list {
+            state.devices = list;
+            state.revision += 1;
         }
     }
 
     fn send(&self, event: InputEvent, pad_id: &str) {
-        let s = shared().lock().unwrap();
-        if let Some(out) = &s.output {
+        let state = shared().lock().unwrap();
+
+        if let Some(out) = &state.output {
             if out.filter == ALL_GAMEPADS || out.filter == pad_id {
                 let _ = out.tx.send(event);
             }
@@ -182,34 +197,43 @@ impl Service {
         if self.pads.contains_key(&instance.0) {
             return;
         }
+
         let handle = unsafe { SDL_OpenGamepad(instance) };
+
         if handle.is_null() {
             tracing::warn!(
                 "gamepad: failed to open #{}: {}",
                 instance.0,
                 cstr(SDL_GetError())
             );
+
             return;
         }
+
         let base = guid_string(instance);
         let mut id = base.clone();
-        let mut n = 2;
-        while self.pads.values().any(|p| p.id == id) {
-            id = format!("{base}#{n}");
-            n += 1;
+        let mut number = 2;
+
+        while self.pads.values().any(|pad| pad.id == id) {
+            id = format!("{base}#{number}");
+            number += 1;
         }
+
         tracing::info!(
             "gamepad: connected \"{}\" ({id})",
             cstr(unsafe { SDL_GetGamepadName(handle) })
         );
+
         self.pads.insert(
             instance.0,
+
             Pad {
                 handle,
                 id,
                 held: Vec::new(),
             },
         );
+
         self.publish_devices();
     }
 
@@ -217,7 +241,9 @@ impl Service {
         let Some(pad) = self.pads.remove(&instance.0) else {
             return;
         };
+
         let timestamp = now_ms();
+
         for button in &pad.held {
             self.send(
                 InputEvent::GamepadButton {
@@ -227,16 +253,19 @@ impl Service {
                     value: 0.0,
                     timestamp,
                 },
+
                 &pad.id,
             );
         }
-        for ((p, idx, trigger), state) in self.axes.iter() {
-            if *p != instance.0 || state.sent == 0.0 {
+
+        for ((pad_instance, idx, trigger), state) in self.axes.iter() {
+            if *pad_instance != instance.0 || state.sent == 0.0 {
                 continue;
             }
+
             let event = if *trigger {
                 InputEvent::GamepadButton {
-                    pad: *p,
+                    pad: *pad_instance,
                     button: *idx,
                     pressed: false,
                     value: 0.0,
@@ -244,15 +273,17 @@ impl Service {
                 }
             } else {
                 InputEvent::GamepadAxis {
-                    pad: *p,
+                    pad: *pad_instance,
                     axis: *idx,
                     value: 0.0,
                     timestamp,
                 }
             };
+
             self.send(event, &pad.id);
         }
-        self.axes.retain(|(p, _, _), _| *p != instance.0);
+
+        self.axes.retain(|(pad_instance, _, _), _| *pad_instance != instance.0);
         unsafe { SDL_CloseGamepad(pad.handle) };
         tracing::info!("gamepad: disconnected ({})", pad.id);
         self.publish_devices();
@@ -262,17 +293,21 @@ impl Service {
         let Some(mapped) = map_button(button) else {
             return;
         };
+
         let Some(pad) = self.pads.get_mut(&instance.0) else {
             return;
         };
+
         if down {
             if !pad.held.contains(&mapped) {
                 pad.held.push(mapped);
             }
         } else {
-            pad.held.retain(|b| *b != mapped);
+            pad.held.retain(|held_button| *held_button != mapped);
         }
+
         let id = pad.id.clone();
+
         self.send(
             InputEvent::GamepadButton {
                 pad: instance.0,
@@ -281,6 +316,7 @@ impl Service {
                 value: if down { 1.0 } else { 0.0 },
                 timestamp: now_ms(),
             },
+
             &id,
         );
     }
@@ -289,10 +325,12 @@ impl Service {
         let Some(mapped) = map_axis(axis) else {
             return;
         };
+
         let (idx, trigger, value) = match mapped {
             MappedAxis::Stick(i) => (i, false, (raw as f32 / 32767.0).clamp(-1.0, 1.0)),
             MappedAxis::Trigger(b) => (b, true, (raw as f32 / 32767.0).clamp(0.0, 1.0)),
         };
+
         self.axes
             .entry((instance.0, idx, trigger))
             .or_default()
@@ -302,14 +340,18 @@ impl Service {
     fn flush_axes(&mut self) {
         let timestamp = now_ms();
         let mut out = Vec::new();
+
         for ((pad, idx, trigger), state) in self.axes.iter_mut() {
             let Some(value) = state.pending.take() else {
                 continue;
             };
+
             if value == state.sent {
                 continue;
             }
+
             state.sent = value;
+
             let event = if *trigger {
                 InputEvent::GamepadButton {
                     pad: *pad,
@@ -326,19 +368,23 @@ impl Service {
                     timestamp,
                 }
             };
+
             out.push((*pad, event));
         }
+
         for (pad, event) in out {
-            if let Some(id) = self.pads.get(&pad).map(|p| p.id.clone()) {
+            if let Some(id) = self.pads.get(&pad).map(|pad| pad.id.clone()) {
                 self.send(event, &id);
             }
         }
+
         self.last_flush = Instant::now();
     }
 
     fn handle(&mut self, ev: &SDL_Event) {
         unsafe {
             let kind = SDL_EventType(ev.r#type);
+
             if kind == SDL_EVENT_GAMEPAD_ADDED {
                 self.on_added(ev.gdevice.which);
             } else if kind == SDL_EVENT_GAMEPAD_REMOVED {
@@ -355,13 +401,19 @@ impl Service {
 fn service_thread() {
     unsafe {
         let one = c"1";
+
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, one.as_ptr());
         SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, one.as_ptr());
+
+        //sdl would otherwise turn SIGINT or SIGTERM into into the void
+        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, one.as_ptr());
+
         if !SDL_Init(SDL_INIT_GAMEPAD) {
             tracing::error!("gamepad: SDL_Init failed: {}", cstr(SDL_GetError()));
             return;
         }
     }
+
     tracing::info!("gamepad: sdl started");
 
     let mut service = Service {
@@ -369,32 +421,42 @@ fn service_thread() {
         axes: HashMap::new(),
         last_flush: Instant::now(),
     };
+
     let mut ev: SDL_Event = unsafe { std::mem::zeroed() };
+
     loop {
-        let flush = shared().lock().unwrap().output.as_ref().map(|o| o.flush);
+        let flush = shared().lock().unwrap().output.as_ref().map(|output| output.flush);
+
         let wait_ms = match flush {
             Some(f) => f
                 .saturating_sub(service.last_flush.elapsed())
                 .as_millis()
                 .clamp(1, 100) as i32,
+
             None => IDLE_WAIT_MS,
         };
+
         unsafe {
             if SDL_WaitEventTimeout(&mut ev, wait_ms) {
                 service.handle(&ev);
+
                 while SDL_PollEvent(&mut ev) {
                     service.handle(&ev);
                 }
             }
         }
+
         match flush {
             Some(f) if service.last_flush.elapsed() >= f => service.flush_axes(),
+
             None => {
                 for state in service.axes.values_mut() {
                     state.pending = None;
                 }
+
                 service.last_flush = Instant::now();
             }
+
             _ => {}
         }
     }
