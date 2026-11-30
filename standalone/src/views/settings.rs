@@ -440,6 +440,12 @@ impl SettingsView {
         self.original.overlay.enabled = enabled;
     }
 
+    //unlocked or locked from the tray
+    pub fn overlay_lock_toggled(&mut self, unlocked: bool) {
+        self.win.set_checked("overlay-unlocked", unlocked);
+        self.original.overlay.locked = !unlocked;
+    }
+
     pub fn ws_toggled(&mut self, enabled: bool) {
         self.win.set_checked("ws-enabled", enabled);
         self.original.ws_enabled = enabled;

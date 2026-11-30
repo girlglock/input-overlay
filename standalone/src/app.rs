@@ -37,6 +37,7 @@ pub enum AppMsg {
     FocusSettings,
     ToggleWs,
     ToggleOverlay,
+    ToggleOverlayLock,
     Overlay(OverlayEvent),
     OverlayFilePicked(PathBuf),
     Quit,
@@ -276,7 +277,12 @@ impl App {
     fn tray_state(&self) -> crate::tray::TrayState {
         let cfg = self.config.lock().unwrap();
 
-        crate::tray::TrayState { ws_enabled: cfg.ws_enabled, overlay_enabled: cfg.overlay.enabled }
+        crate::tray::TrayState {
+            ws_enabled: cfg.ws_enabled,
+            overlay_enabled: cfg.overlay.enabled,
+            overlay_unlocked: !cfg.overlay.locked,
+            overlay_lockable: cfg.overlay.enabled && !cfg.overlay.window_mode,
+        }
     }
 
     pub fn pick_overlay_file(&self) {
@@ -830,6 +836,18 @@ pub fn run() {
 
                     if let Some(view) = views.settings.as_mut() {
                         view.overlay_toggled(enabled);
+                    }
+                }
+
+                AppMsg::ToggleOverlayLock => {
+                    let unlocked = app.config().overlay.locked;
+
+                    if let Err(e) = app.set_overlay_locked(!unlocked) {
+                        tracing::warn!("failed to save the overlay lock: {e}");
+                    }
+
+                    if let Some(view) = views.settings.as_mut() {
+                        view.overlay_lock_toggled(unlocked);
                     }
                 }
 

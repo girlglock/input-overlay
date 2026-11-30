@@ -11,6 +11,8 @@ use crate::ui;
 pub struct TrayState {
     pub ws_enabled: bool,
     pub overlay_enabled: bool,
+    pub overlay_unlocked: bool,
+    pub overlay_lockable: bool,
 }
 
 pub struct Tray {
@@ -33,12 +35,15 @@ struct BuiltTray {
     _tray: TrayIcon,
     ws_item: CheckMenuItem,
     overlay_item: CheckMenuItem,
+    unlock_item: CheckMenuItem,
 }
 
 impl BuiltTray {
     fn apply(&self, state: TrayState) {
         self.ws_item.set_checked(state.ws_enabled);
         self.overlay_item.set_checked(state.overlay_enabled);
+        self.unlock_item.set_checked(state.overlay_unlocked);
+        self.unlock_item.set_enabled(state.overlay_lockable);
     }
 }
 
@@ -47,6 +52,15 @@ fn build_tray(tx: Sender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
     let settings_item = MenuItem::with_id("settings", "Settings", true, None);
     let ws_item = CheckMenuItem::with_id("ws", "WS Server", true, state.ws_enabled, None);
     let overlay_item = CheckMenuItem::with_id("overlay", "On-Screen Overlay", true, state.overlay_enabled, None);
+
+    let unlock_item = CheckMenuItem::with_id(
+        "overlay-unlock",
+        "Unlock On-Screen Overlay",
+        state.overlay_lockable,
+        state.overlay_unlocked,
+        None,
+    );
+
     let quit_item = MenuItem::with_id("quit", "Exit", true, None);
     let separator = PredefinedMenuItem::separator();
     let separator_2 = PredefinedMenuItem::separator();
@@ -57,6 +71,7 @@ fn build_tray(tx: Sender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
         &separator,
         &ws_item,
         &overlay_item,
+        &unlock_item,
         &separator_2,
         &quit_item,
     ])
@@ -89,6 +104,7 @@ fn build_tray(tx: Sender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
             "settings" => AppMsg::ToggleSettings,
             "ws" => AppMsg::ToggleWs,
             "overlay" => AppMsg::ToggleOverlay,
+            "overlay-unlock" => AppMsg::ToggleOverlayLock,
             "quit" => AppMsg::Quit,
             _ => return,
         };
@@ -111,7 +127,7 @@ fn build_tray(tx: Sender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
         }
     }));
 
-    Some(BuiltTray { _tray: tray, ws_item, overlay_item })
+    Some(BuiltTray { _tray: tray, ws_item, overlay_item, unlock_item })
 }
 
 #[cfg(windows)]
