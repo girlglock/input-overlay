@@ -289,7 +289,7 @@ impl SettingsView {
         let footer = match (&status.error, status.running) {
             (Some(_), _) => "on-screen overlay: ERROR",
             (None, true) => "on-screen overlay is on",
-            (None, false) => "on-screen overlay is on",
+            (None, false) => "on-screen overlay is off",
         };
 
         w.set_text("overlay-status", footer);
