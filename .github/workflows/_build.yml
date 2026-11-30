@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -57,7 +57,7 @@ jobs:
       - name: upload binaries to sign
         if: inputs.sign
         id: unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-binaries
           path: target/to-sign/
@@ -85,14 +85,14 @@ jobs:
             Format-Table Path, Status, @{ n = 'Signer'; e = { $_.SignerCertificate.Subject } } -AutoSize -Wrap
 
       - name: attest windows build provenance
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             target/release/input-overlay-ws.exe
             target/release/input_overlay_obs_plugin.dll
 
       - name: upload windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.windows-artifact-name }}
           path: target/release/input-overlay-ws.exe
@@ -109,7 +109,7 @@ jobs:
           sed "s|{{VERSION}}|$version|" obs-plugin/manifest.json > "$pkg/data/manifest.json"
 
       - name: upload obs plugin artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.obs-plugin-artifact-name }}
           path: target/obs-plugin-package/
@@ -120,7 +120,7 @@ jobs:
 
     steps:
       - name: checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -165,12 +165,12 @@ jobs:
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir target/release/input-overlay-ws.AppImage
 
       - name: attest linux appimage build provenance
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: target/release/input-overlay-ws.AppImage
 
       - name: upload linux appimage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.linux-appimage-artifact-name }}
           path: target/release/input-overlay-ws.AppImage
@@ -180,7 +180,7 @@ jobs:
         run: cargo build --release --package input-overlay-obs-plugin
 
       - name: attest linux obs plugin build provenance
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: target/release/libinput_overlay_obs_plugin.so
 
@@ -194,7 +194,7 @@ jobs:
           sed "s|{{VERSION}}|$version|" obs-plugin/manifest.json > "$pkg/data/manifest.json"
 
       - name: upload linux obs plugin artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.obs-plugin-linux-artifact-name }}
           path: target/obs-plugin-package/

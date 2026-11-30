@@ -29,28 +29,28 @@ jobs:
 
     steps:
       - name: checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: download windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-zip
 
       - name: download linux appimage artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: linux-appimage
 
       - name: download obs plugin windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: obs-plugin-windows
           path: obs-plugin-windows-artifact
 
       - name: download obs plugin linux artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: obs-plugin-linux
           path: obs-plugin-linux-artifact
@@ -62,7 +62,7 @@ jobs:
           (cd obs-plugin-linux-artifact && zip -r ../input-overlay-obs-plugin-linux.zip obs-studio/)
 
       - name: attest release artifacts
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             input-overlay-ws-windows.zip
@@ -105,7 +105,7 @@ jobs:
           } > RELEASE_BODY.md
 
       - name: make release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             input-overlay-ws-windows.zip
