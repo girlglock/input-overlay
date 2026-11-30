@@ -2,7 +2,7 @@
 <head>
 	<title>Update Complete</title>
 	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="xp.rcss"/>
+	<link type="text/rcss" href="vgui.rcss"/>
 	<link type="text/rcss" href="styles.rcss"/>
 </head>
 <body>

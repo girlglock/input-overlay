@@ -455,24 +455,22 @@ fn init_logging(data_dir: &std::path::Path) -> tracing_appender::non_blocking::W
 
 fn load_fonts() {
     for (path, family, weight) in [
-        ("fonts/ms_sans_serif.ttf", "Pixelated MS Sans Serif", 400),
-        ("fonts/ms_sans_serif_bold.ttf", "Pixelated MS Sans Serif", 700),
         ("fonts/PerfectDOSVGA437Win.ttf", "Perfect DOS VGA 437 Win", 400),
+        ("fonts/ArialPixel.ttf", "ArialPixel", 400),
     ] {
         if !ui::load_font(path, family, weight, false) {
             tracing::warn!("ui: failed to load font {path}");
         }
     }
 
-    for (family, fallback) in [("Arial", true), ("Trebuchet MS", false)] {
-        for (bold, weight) in [(false, 400), (true, 700)] {
-            match crate::system::system_font(family, bold) {
-                Some(path) => {
-                    ui::load_font(&path.to_string_lossy(), family, weight, fallback && !bold);
-                }
-
-                None => tracing::warn!("ui: no system font for {family}"),
+    //for chars ArialPixel dosent have
+    for (bold, weight) in [(false, 400), (true, 700)] {
+        match crate::system::system_font("Arial", bold) {
+            Some(path) => {
+                ui::load_font(&path.to_string_lossy(), "Arial", weight, !bold);
             }
+
+            None => tracing::warn!("ui: no system font for Arial"),
         }
     }
 

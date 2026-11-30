@@ -90,8 +90,6 @@ pub fn system_font(family: &str, bold: bool) -> Option<PathBuf> {
         let file = match (family, bold) {
             ("Arial", false) => "arial.ttf",
             ("Arial", true) => "arialbd.ttf",
-            ("Trebuchet MS", false) => "trebuc.ttf",
-            ("Trebuchet MS", true) => "trebucbd.ttf",
             _ => return None,
         };
 

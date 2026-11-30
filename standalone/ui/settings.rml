@@ -2,7 +2,7 @@
 <head>
 	<title>Settings</title>
 	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="xp.rcss"/>
+	<link type="text/rcss" href="vgui.rcss"/>
 	<link type="text/rcss" href="styles.rcss"/>
 </head>
 <body>
@@ -54,7 +54,7 @@
 						<legend>About</legend>
 						<div class="field-row-stacked about-body">
 							<div class="field-row-stacked">
-								<span id="version-label" style="margin-bottom: 10dp; font-size: 11dp; color: #555;"></span>
+								<span id="version-label" class="muted-note" style="margin-bottom: 10dp;"></span>
 								<a class="accent-link" id="link-github">GitHub</a>
 								<a class="accent-link" id="link-twitter">Twitter</a>
 								<a class="accent-link" id="link-website">girlglock.com</a>
