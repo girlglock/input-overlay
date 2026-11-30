@@ -8,7 +8,7 @@ use crate::system::{self, open_url};
 use crate::ui::{self, escape, Event, EventKind, Win};
 use crate::ws_server::ServerStatus;
 
-const TABS: [&str; 4] = ["server", "overlay", "input", "advanced"];
+const TABS: [&str; 4] = ["overlay", "server", "input", "advanced"];
 const LINKS: [(&str, &str); 6] = [
     ("link-configurator", system::CONFIGURATOR_URL),
     ("link-github", "https://github.com/girlglock/input-overlay"),

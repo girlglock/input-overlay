@@ -72,7 +72,7 @@
 					<button role="tab" id="tab-btn-advanced" aria-selected="false">Advanced</button>
 				</menu>
 
-				<article role="tabpanel" id="tab-server">
+				<article role="tabpanel" hidden="" id="tab-server">
 					<fieldset>
 						<legend>Address</legend>
 						<div class="field-row" style="align-items: flex-end;">
@@ -137,7 +137,7 @@
 					</fieldset>
 				</article>
 
-				<article role="tabpanel" hidden="" id="tab-overlay">
+				<article role="tabpanel" id="tab-overlay">
 					<p class="error-lbl" id="overlay-error" hidden="" style="margin-top: 0;"></p>
 					<fieldset>
 						<legend>Overlay Config</legend>
