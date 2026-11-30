@@ -233,17 +233,15 @@
 							<label for="analog-keyboard">Analog keyboard</label>
 							<select id="analog-keyboard" style="width: 100%;">
 								<option value="">Disabled</option>
-								<option value="auto">Auto-detect</option>
 							</select>
 						</div>
 						<p class="muted-note analog-notes">
-							(R) Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.<br/>
-							(P) The official firmware only supports polling, which can lead to lag and missed inputs.<br/>
-							(F) <a class="accent-link" id="link-analogsense-firmware">Custom firmware with full analog report functionality is available.</a>
+							ᴿ Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.<br/>
+							ᴾ The official firmware only supports polling, which can lead to lag and missed inputs.<br/>
+							ᶠ <a class="accent-link" id="link-analogsense-firmware">Custom firmware with full analog report functionality is available.</a>
 						</p>
 						<p class="muted-note">
-							Analog support mirrors the <a class="accent-link" id="link-analogsense">AnalogSense SDK</a> ported
-							to Rust. Amazing project, please show them some love and PR new keyboards if you can!<br/>
+							Analog support comes from <a class="accent-link" id="link-analogsense">Soup</a>. Together with AnalogSense it provides a pretty large range of supported boards, show them some love and PR new boards if you can!<br/>
 						</p>
 					</fieldset>
 				</article>

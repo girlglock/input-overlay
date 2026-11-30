@@ -74,11 +74,6 @@ pub unsafe fn list_item_str(api: &ObsApi, prop: *mut ObsProperty, label: &str, v
     (api.property_list_add_string)(prop, label.as_ptr() as _, val.as_ptr() as _)
 }
 
-pub unsafe fn list_header_str(api: &ObsApi, prop: *mut ObsProperty, label: &str) {
-    let idx = list_item_str(api, prop, label, "");
-    (api.property_list_item_disable)(prop, idx, true);
-}
-
 pub unsafe fn group(
     api: &ObsApi,
     parent: *mut ObsProperties,

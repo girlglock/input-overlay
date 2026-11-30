@@ -16,7 +16,7 @@ const LINKS: [(&str, &str); 6] = [
     ("link-website", "https://girlglock.com"),
     (
         "link-analogsense",
-        "https://github.com/AnalogSense/JavaScript-SDK",
+        "https://github.com/calamity-inc/Soup",
     ),
     (
         "link-analogsense-firmware",
@@ -123,18 +123,7 @@ impl SettingsView {
                 .join(", "),
         );
 
-        let legacy_brand = crate::services::analog::ANALOG_BRANDS
-            .iter()
-            .any(|board| board.all_label.is_none() && board.id == cfg.analog_keyboard);
-
-        w.set_value(
-            "analog-keyboard",
-            if legacy_brand {
-                "auto"
-            } else {
-                &cfg.analog_keyboard
-            },
-        );
+        w.set_value("analog-keyboard", &cfg.analog_keyboard);
         w.set_checked("http-enabled", cfg.http_enabled);
         w.set_value("http-host", &cfg.host);
         w.set_value("http-port", &cfg.http_port.to_string());
@@ -726,26 +715,8 @@ impl SettingsView {
     }
 
     fn init_analog_keyboards(&self) {
-        use crate::services::analog::ANALOG_BRANDS;
-
-        let w = self.win;
-
-        for brand in ANALOG_BRANDS {
-            w.select_add_ex("analog-keyboard", &brand.label(), "", false, "option-group");
-
-            if let Some(all) = brand.all_label {
-                w.select_add_ex("analog-keyboard", all, brand.id, true, "option-indent");
-            }
-
-            for model in brand.models {
-                w.select_add_ex(
-                    "analog-keyboard",
-                    model.name,
-                    model.id,
-                    true,
-                    "option-indent",
-                );
-            }
+        for choice in crate::services::analog::analog_choices() {
+            self.win.select_add("analog-keyboard", &choice.label, choice.id);
         }
     }
 

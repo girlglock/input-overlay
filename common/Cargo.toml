@@ -3,6 +3,9 @@ name = "io-ws-common"
 version = "0.1.0"
 edition = "2021"
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
 tokio = { version = "1", features = ["sync"] }
 serde = { version = "1", features = ["derive"] }
@@ -21,12 +24,10 @@ sdl3-sys = { version = "0.7", optional = true, features = [
 gamepad = ["dep:sdl3-sys"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
-hidapi = { version = "2", features = ["linux-static-hidraw"] }
 evdev = "0.12"
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-hidapi = "2"
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_Security",

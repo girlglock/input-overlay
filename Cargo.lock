@@ -871,19 +871,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
-name = "hidapi"
-version = "2.6.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c78dadfc12f865bc3fcac3897e64533b930737ceb9ef245c8277de98d0b010e9"
-dependencies = [
- "cc",
- "cfg-if",
- "libc",
- "pkg-config",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "http"
 version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1180,7 +1167,6 @@ name = "input-overlay-obs-plugin"
 version = "1.9.0"
 dependencies = [
  "chrono",
- "hidapi",
  "image",
  "io-ws-common",
  "libc",
@@ -1201,7 +1187,6 @@ dependencies = [
  "cmake",
  "evdev",
  "futures-util",
- "hidapi",
  "if-addrs",
  "image",
  "io-ws-common",
@@ -1236,9 +1221,9 @@ dependencies = [
 name = "io-ws-common"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "chrono",
  "evdev",
- "hidapi",
  "libc",
  "sdl3-sys",
  "serde",

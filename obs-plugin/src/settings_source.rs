@@ -7,7 +7,7 @@ use io_ws_common::services::config::Config;
 use crate::obs::{
     ObsData, ObsProperties, ObsSource, ObsSourceInfo, OBS_SOURCE_CAP_DISABLED, OBS_SOURCE_TYPE_INPUT,
 };
-use crate::obs_helpers::{group, info, list, list_header_str, list_item, list_item_str, read_str};
+use crate::obs_helpers::{group, info, list, list_item, list_item_str, read_str};
 
 const SOURCE_ID: &std::ffi::CStr = c"input-overlay-gg-settings";
 const WINDOW_NAME: &std::ffi::CStr = c"Input Overlay Settings (GG)";
@@ -167,25 +167,16 @@ unsafe extern "C" fn source_get_properties(_data: *mut c_void) -> *mut ObsProper
         let ak = list(api, g2, b"analog_keyboard\0", b"Analog Keyboard\0");
     
         list_item(api, ak, b"Disabled\0", b"\0");
-        list_item(api, ak, b"Auto detect\0", b"auto\0");
     
-        for brand in io_ws_common::services::analog::ANALOG_BRANDS {
-            list_header_str(api, ak, &format!("\u{2500}\u{2500} {} \u{2500}\u{2500}", brand.label()));
-            
-            if let Some(all) = brand.all_label {
-                list_item_str(api, ak, &format!("    {all}"), brand.id);
-            }
-            
-            for model in brand.models {
-                list_item_str(api, ak, &format!("    {}", model.name), model.id);
-            }
+        for choice in io_ws_common::services::analog::analog_choices() {
+            list_item_str(api, ak, &choice.label, choice.id);
         }
 
         info(
             api,
             g2,
             b"analogsense_note\0",
-            b"(R) Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.<br>(P) The official firmware only supports polling, which can lead to lag and missed inputs.<br>(F) <a href=\"https://analogsense.org/firmware/\">Custom firmware with full analog report functionality is available.</a><br><br>Analog support mirrors the <a href=\"https://github.com/AnalogSense/JavaScript-SDK\">AnalogSense SDK</a> ported to Rust. Amazing project, please show them some love and PR new keyboards if you can!\0",
+            "ᴿ Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.<br>ᴾ The official firmware only supports polling, which can lead to lag and missed inputs.<br>ᶠ <a href=\"https://analogsense.org/firmware/\">Custom firmware with full analog report functionality is available.</a><br><br>Analog support comes from <a href=\"https://github.com/calamity-inc/Soup\">Soup</a>, the library behind AnalogSense. Amazing project, please show them some love and PR new keyboards if you can!\0".as_bytes(),
         );
 
         let gp = list(api, g2, b"gamepad_device\0", b"Gamepad\0");

@@ -483,6 +483,16 @@ fn load_fonts() {
     if let Some(path) = symbols.filter(|path| path.is_file()) {
         ui::load_font(&path.to_string_lossy(), "Symbols", 400, true);
     }
+
+    //superscript on bindows ᴿᴾᶠ
+    #[cfg(windows)]
+    {
+        let segoe = PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts\\segoeui.ttf");
+
+        if segoe.is_file() {
+            ui::load_font(&segoe.to_string_lossy(), "Segoe UI", 400, true);
+        }
+    }
 }
 
 struct Views {

@@ -1,0 +1,3 @@
+[submodule "common/Soup"]
+	path = common/Soup
+	url = https://github.com/calamity-inc/Soup
