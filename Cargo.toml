@@ -15,3 +15,7 @@ panic = "abort"
 codegen-units = 1
 lto = true
 strip = true
+
+[profile.dev.package.sdl3-sys]
+opt-level = 3
+debug = false

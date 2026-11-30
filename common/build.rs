@@ -53,10 +53,21 @@ fn main() {
         .include("Soup")
         .file("soup-bridge/analog.cpp")
         .warnings(false)
-        .opt_level(2)
+        .opt_level(2);
 
-        //msvc only reports the real cpp version with this
-        .flag_if_supported("/Zc:__cplusplus");
+    if build.get_compiler().is_like_msvc() {
+        let static_crt = std::env::var("CARGO_CFG_TARGET_FEATURE").is_ok_and(|features| features.contains("crt-static"));
+
+        build
+            .no_default_flags(true)
+            .flag("-nologo")
+            .flag(if static_crt { "-MT" } else { "-MD" })
+            .flag("-O2")
+            
+            //msvc only reports the real cpp version with this
+            .flag("/Zc:__cplusplus")
+            .flag("/EHsc");
+    }
 
     for name in SOUP_SOURCES {
         build.file(soup.join(format!("{name}.cpp")));

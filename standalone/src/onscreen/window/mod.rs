@@ -79,6 +79,7 @@ pub fn create(cfg: &WindowConfig) -> Result<Box<dyn OverlayWindow>, String> {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn monitor_at(list: &[MonitorInfo], x: i32, y: i32) -> Option<&MonitorInfo> {
     let distance = |monitor: &MonitorInfo| {
         let right = monitor.x + monitor.width as i32;
@@ -117,11 +118,13 @@ impl Edges {
         }
     }
 
+    #[cfg(target_os = "linux")]
     pub fn any(self) -> bool {
         self.left || self.right || self.top || self.bottom
     }
 
     //new geo
+    #[cfg(target_os = "linux")]
     pub fn apply(self, start: (i32, i32, u32, u32), delta_x: i32, delta_y: i32) -> (i32, i32, u32, u32) {
         let (mut x, mut y) = (start.0, start.1);
         let (mut width, mut height) = (start.2 as i32, start.3 as i32);
