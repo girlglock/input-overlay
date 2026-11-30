@@ -1,3 +1,4 @@
+mod video;
 pub mod window;
 
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ use renderer::overlay_link::{
 use renderer::render::{frame_interval, FpsCaps, Renderer};
 use tiny_skia::{Color, Paint, Pixmap, PixmapPaint, Rect, Transform};
 use tokio::sync::broadcast;
+use video::VideoBackground;
 use window::{OverlayWindow, WindowConfig, WindowEvent};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(2);
@@ -259,16 +261,31 @@ fn load_source(cfg: &OverlayConfig) -> Option<DecodedLink> {
 }
 
 fn build_renderer(cfg: &OverlayConfig) -> Renderer {
-    let renderer = match load_source(cfg) {
+    match load_source(cfg) {
         Some(decoded) => Renderer::new(&decoded.layout, &decoded.settings),
         None => Renderer::new(&default_layout(), &default_settings()),
+    }
+}
+
+fn sync_video(
+    video: &mut Option<VideoBackground>,
+    renderer: &Renderer,
+    caps: &FpsCaps,
+    cache_dir: &Path,
+) {
+    let wanted = renderer.mouse_pad_video_url();
+
+    let up_to_date = match (&*video, &wanted) {
+        (None, None) => true,
+        (Some(playing), Some(url)) => {
+            playing.url() == url && playing.fps_cap() == caps.pad_background
+        }
+        _ => false,
     };
 
-    if renderer.mouse_pad_video_url().is_some() {
-        tracing::warn!("overlay: video mousepad backgrounds need obs, the ws overlay leaves them out");
+    if !up_to_date {
+        *video = wanted.map(|url| VideoBackground::start(&url, cache_dir, caps.pad_background));
     }
-
-    renderer
 }
 
 fn draw_unlocked_hint(pixmap: &mut Pixmap) {
@@ -319,6 +336,8 @@ fn run(
 ) {
     prepare_fonts(&data_dir.join("overlay-fonts"));
 
+    let cache_dir = data_dir.join("cache");
+
     let mut window = match window::create(&window_config(&cfg)) {
         Ok(window) => window,
 
@@ -344,6 +363,7 @@ fn run(
 
     let mut renderer = build_renderer(&cfg);
     let mut caps = fps_caps(&cfg);
+    let mut video = None;
     let mut last_draw: Option<Instant> = None;
     let mut drawn_size = (0, 0);
     let mut pending = true;
@@ -434,6 +454,15 @@ fn run(
                 Ok(event) => changed |= renderer.apply_event(&event),
                 Err(broadcast::error::TryRecvError::Lagged(_)) => continue,
                 Err(_) => break,
+            }
+        }
+
+        sync_video(&mut video, &renderer, &caps, &cache_dir);
+
+        if let Some(playing) = &video {
+            if let Some((frame, native_size)) = playing.take_frame() {
+                renderer.set_mouse_pad_video_frame(playing.url(), &frame, native_size);
+                changed = true;
             }
         }
 
