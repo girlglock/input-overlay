@@ -35,8 +35,7 @@ pub struct OverlayConfig {
     pub json_file: String,
     pub resolution: String,
 
-    //empty is primary monitor
-    pub monitor: String,
+    //desktop coords
     pub x: i32,
     pub y: i32,
     pub locked: bool,
@@ -59,7 +58,6 @@ impl Default for OverlayConfig {
             link: String::new(),
             json_file: String::new(),
             resolution: "512x512".to_string(),
-            monitor: String::new(),
             x: 40,
             y: 40,
             locked: true,

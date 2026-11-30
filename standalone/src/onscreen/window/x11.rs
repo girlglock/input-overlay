@@ -5,21 +5,51 @@ use x11rb::properties::{WmSizeHints, WmSizeHintsSpecification};
 use x11rb::protocol::randr::{self, ConnectionExt as _, ModeFlag};
 use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::{
-    AtomEnum, ClipOrdering, ColormapAlloc, ConfigureWindowAux, ConnectionExt as _, CreateGCAux,
-    CreateWindowAux, EventMask, ImageFormat, PropMode, Rectangle, StackMode, VisualClass, Window,
-    WindowClass,
+    AtomEnum, ChangeWindowAttributesAux, ClipOrdering, ColormapAlloc, ConfigureWindowAux,
+    ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask, ImageFormat, PropMode, Rectangle,
+    StackMode, VisualClass, Window, WindowClass,
 };
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
-use super::{find_monitor, rgba_to_bgra, MonitorInfo, OverlayWindow, WindowConfig, WindowEvent};
+use super::{monitor_at, rgba_to_bgra, Edges, MonitorInfo, OverlayWindow, WindowConfig, WindowEvent};
 
 const TOPMOST_EVERY: Duration = Duration::from_secs(2);
 const MONITOR_REFRESH_EVERY: Duration = Duration::from_secs(5);
 const BUTTON_LEFT: u8 = 1;
 
 const RESIZE_SETTLE: Duration = Duration::from_millis(300);
+
+//cursor font
+const CURSOR_ARROW: u16 = 68;
+const CURSOR_MOVE: u16 = 52;
+const CURSOR_LEFT: u16 = 70;
+const CURSOR_RIGHT: u16 = 96;
+const CURSOR_TOP: u16 = 138;
+const CURSOR_BOTTOM: u16 = 16;
+const CURSOR_TOP_LEFT: u16 = 134;
+const CURSOR_TOP_RIGHT: u16 = 136;
+const CURSOR_BOTTOM_LEFT: u16 = 12;
+const CURSOR_BOTTOM_RIGHT: u16 = 14;
+
+fn cursor_glyph(edges: Edges, unlocked: bool) -> u16 {
+    if !unlocked {
+        return CURSOR_ARROW;
+    }
+
+    match (edges.left, edges.right, edges.top, edges.bottom) {
+        (true, _, true, _) => CURSOR_TOP_LEFT,
+        (_, true, true, _) => CURSOR_TOP_RIGHT,
+        (true, _, _, true) => CURSOR_BOTTOM_LEFT,
+        (_, true, _, true) => CURSOR_BOTTOM_RIGHT,
+        (true, ..) => CURSOR_LEFT,
+        (_, true, ..) => CURSOR_RIGHT,
+        (_, _, true, _) => CURSOR_TOP,
+        (_, _, _, true) => CURSOR_BOTTOM,
+        _ => CURSOR_MOVE,
+    }
+}
 
 fn mode_refresh_hz(mode: &randr::ModeInfo) -> f64 {
     let flags = u32::from(mode.mode_flags);
@@ -46,12 +76,7 @@ fn monitors_of(conn: &RustConnection, root: Window) -> Option<Vec<MonitorInfo>> 
         .ok()?
         .reply()
         .ok()?;
-    let primary = conn
-        .randr_get_output_primary(root)
-        .ok()?
-        .reply()
-        .ok()
-        .map_or(0, |reply| reply.output);
+
     let mut list = Vec::new();
 
     for &output in &resources.outputs {
@@ -80,49 +105,25 @@ fn monitors_of(conn: &RustConnection, root: Window) -> Option<Vec<MonitorInfo>> 
             .iter()
             .find(|mode| mode.id == crtc.mode)
             .map_or(60.0, mode_refresh_hz);
-        let id = String::from_utf8_lossy(&info.name).into_owned();
-        let is_primary = output == primary;
 
         list.push(MonitorInfo {
-            label: format!(
-                "{id} ({}x{} @ {refresh_hz:.0}Hz{})",
-                crtc.width,
-                crtc.height,
-                if is_primary { ", primary" } else { "" }
-            ),
-
-            id,
+            id: String::from_utf8_lossy(&info.name).into_owned(),
             x: crtc.x as i32,
             y: crtc.y as i32,
             width: crtc.width as u32,
             height: crtc.height as u32,
             refresh_hz,
-            primary: is_primary,
         });
-    }
-
-    if !list.iter().any(|monitor| monitor.primary) {
-        if let Some(first) = list.first_mut() {
-            first.primary = true;
-        }
     }
 
     Some(list)
 }
 
-pub fn list_monitors() -> Vec<MonitorInfo> {
-    let Ok((conn, screen)) = x11rb::connect(None) else {
-        return Vec::new();
-    };
-
-    let root = conn.setup().roots[screen].root;
-
-    monitors_of(&conn, root).unwrap_or_default()
-}
-
 struct Drag {
     root_start: (i32, i32),
     window_start: (i32, i32),
+    size_start: (u32, u32),
+    edges: Edges,
 }
 
 pub struct X11Window {
@@ -136,6 +137,10 @@ pub struct X11Window {
     monitors_at: Instant,
     raised_at: Instant,
     drag: Option<Drag>,
+    refresh_hz: f64,
+    cursor_font: Option<u32>,
+    cursors: std::collections::HashMap<u16, u32>,
+    shown_cursor: u16,
     last_frame: Vec<u8>,
     last_size: (u32, u32),
     closed: bool,
@@ -171,7 +176,7 @@ impl X11Window {
         }
 
         let monitors = monitors_of(&conn, root).unwrap_or_default();
-        let pos = absolute_pos(&monitors, cfg);
+        let pos = (cfg.x, cfg.y);
 
         let colormap = conn.generate_id().map_err(|e| e.to_string())?;
 
@@ -191,7 +196,7 @@ impl X11Window {
             aux.override_redirect(1).event_mask(
                 EventMask::BUTTON_PRESS
                     | EventMask::BUTTON_RELEASE
-                    | EventMask::BUTTON1_MOTION
+                    | EventMask::POINTER_MOTION
                     | EventMask::EXPOSURE
                     | EventMask::VISIBILITY_CHANGE,
             )
@@ -273,6 +278,11 @@ impl X11Window {
         conn.create_gc(gc, window, &CreateGCAux::new())
             .map_err(|e| e.to_string())?;
 
+        let cursor_font = conn.generate_id().ok().filter(|font| {
+            conn.open_font(*font, b"cursor")
+                .is_ok_and(|cookie| cookie.check().is_ok())
+        });
+
         let this = Self {
             conn,
             root,
@@ -284,6 +294,10 @@ impl X11Window {
             monitors_at: Instant::now(),
             raised_at: Instant::now(),
             drag: None,
+            refresh_hz: 60.0,
+            cursor_font,
+            cursors: std::collections::HashMap::new(),
+            shown_cursor: CURSOR_ARROW,
             last_frame: Vec::new(),
             last_size: (0, 0),
             closed: false,
@@ -366,9 +380,52 @@ impl X11Window {
         let _ = self.conn.flush();
     }
 
-    fn monitor_origin(&self) -> (i32, i32) {
-        find_monitor(&self.monitors, &self.cfg.monitor)
-            .map_or((0, 0), |monitor| (monitor.x, monitor.y))
+    fn set_cursor(&mut self, glyph: u16) {
+        if glyph == self.shown_cursor {
+            return;
+        }
+
+        let Some(font) = self.cursor_font else {
+            return;
+        };
+
+        let cursor = match self.cursors.get(&glyph) {
+            Some(cursor) => *cursor,
+
+            None => {
+                let Ok(cursor) = self.conn.generate_id() else {
+                    return;
+                };
+
+                let created = self.conn.create_glyph_cursor(
+                    cursor, font, font, glyph, glyph + 1, 0, 0, 0, 0xffff, 0xffff, 0xffff,
+                );
+
+                if created.is_err() {
+                    return;
+                }
+
+                self.cursors.insert(glyph, cursor);
+
+                cursor
+            }
+        };
+
+        let _ = self.conn.change_window_attributes(
+            self.window,
+            &ChangeWindowAttributesAux::new().cursor(cursor),
+        );
+
+        let _ = self.conn.flush();
+        self.shown_cursor = glyph;
+    }
+
+      //monitor under the overlay center
+    fn update_refresh(&mut self) {
+        let center_x = self.pos.0 + self.cfg.width as i32 / 2;
+        let center_y = self.pos.1 + self.cfg.height as i32 / 2;
+
+        self.refresh_hz = monitor_at(&self.monitors, center_x, center_y).map_or(60.0, |monitor| monitor.refresh_hz);
     }
 
     fn refresh_monitors(&mut self) {
@@ -386,13 +443,6 @@ impl X11Window {
         );
         let _ = self.conn.flush();
     }
-}
-
-fn absolute_pos(monitors: &[MonitorInfo], cfg: &WindowConfig) -> (i32, i32) {
-    let (monitor_x, monitor_y) =
-        find_monitor(monitors, &cfg.monitor).map_or((0, 0), |monitor| (monitor.x, monitor.y));
-
-    (monitor_x + cfg.x, monitor_y + cfg.y)
 }
 
 impl OverlayWindow for X11Window {
@@ -419,7 +469,7 @@ impl OverlayWindow for X11Window {
 
         self.cfg = cfg.clone();
         self.refresh_monitors();
-        self.pos = absolute_pos(&self.monitors, cfg);
+        self.pos = (cfg.x, cfg.y);
 
         let aux = ConfigureWindowAux::new()
             .x(self.pos.0)
@@ -439,6 +489,7 @@ impl OverlayWindow for X11Window {
 
         if locked_changed {
             self.drag = None;
+            self.set_cursor(cursor_glyph(Edges::default(), !cfg.locked));
         }
 
         let _ = self.conn.flush();
@@ -451,45 +502,91 @@ impl OverlayWindow for X11Window {
             match self.conn.poll_for_event() {
                 Ok(Some(event)) => match event {
                     Event::ButtonPress(event)
-                        if event.detail == BUTTON_LEFT && !self.cfg.locked =>
+                        if event.detail == BUTTON_LEFT && !self.cfg.locked && !self.cfg.framed =>
                     {
+                        let size = (self.cfg.width.max(1), self.cfg.height.max(1));
+
                         self.drag = Some(Drag {
                             root_start: (event.root_x as i32, event.root_y as i32),
                             window_start: self.pos,
+                            size_start: size,
+                            edges: Edges::at(event.event_x as f64, event.event_y as f64, size.0, size.1),
                         });
                     }
 
-                    Event::MotionNotify(event) => {
-                        if let Some(drag) = &self.drag {
-                            let offset_x = event.root_x as i32 - drag.root_start.0;
-                            let offset_y = event.root_y as i32 - drag.root_start.1;
-                            let (x, y) = (
-                                drag.window_start.0 + offset_x,
-                                drag.window_start.1 + offset_y,
+                    Event::MotionNotify(event) => match &self.drag {
+                        Some(drag) => {
+                            let delta_x = event.root_x as i32 - drag.root_start.0;
+                            let delta_y = event.root_y as i32 - drag.root_start.1;
+
+                            let start = (
+                                drag.window_start.0,
+                                drag.window_start.1,
+                                drag.size_start.0,
+                                drag.size_start.1,
                             );
 
-                            if (x, y) != self.pos {
-                                self.pos = (x, y);
+                            let (x, y, width, height) = if drag.edges.any() {
+                                drag.edges.apply(start, delta_x, delta_y)
+                            } else {
+                                (start.0 + delta_x, start.1 + delta_y, start.2, start.3)
+                            };
 
-                                let _ = self.conn.configure_window(
-                                    self.window,
-                                    &ConfigureWindowAux::new().x(x).y(y),
-                                );
+                            let resized = (width, height) != (self.cfg.width, self.cfg.height);
+
+                            if (x, y) != self.pos || resized {
+                                self.pos = (x, y);
+                                self.cfg.width = width;
+                                self.cfg.height = height;
+
+                                let aux = ConfigureWindowAux::new()
+                                    .x(x)
+                                    .y(y)
+                                    .width(width)
+                                    .height(height);
+
+                                let _ = self.conn.configure_window(self.window, &aux);
+
+                                if resized {
+                                    self.apply_input_shape();
+                                }
+
                                 let _ = self.conn.flush();
                             }
                         }
-                    }
+
+                        None if !self.cfg.locked && !self.cfg.framed => {
+                            let edges = Edges::at(
+                                event.event_x as f64,
+                                event.event_y as f64,
+                                self.cfg.width,
+                                self.cfg.height,
+                            );
+
+                            self.set_cursor(cursor_glyph(edges, true));
+                        }
+
+                        None => {}
+                    },
 
                     Event::ButtonRelease(event) if event.detail == BUTTON_LEFT => {
-                        if self.drag.take().is_some() {
-                            let (monitor_x, monitor_y) = self.monitor_origin();
+                        if let Some(drag) = self.drag.take() {
+                            if self.pos != (self.cfg.x, self.cfg.y) {
+                                self.cfg.x = self.pos.0;
+                                self.cfg.y = self.pos.1;
 
-                            self.cfg.x = self.pos.0 - monitor_x;
-                            self.cfg.y = self.pos.1 - monitor_y;
-                            events.push(WindowEvent::Moved {
-                                x: self.cfg.x,
-                                y: self.cfg.y,
-                            });
+                                events.push(WindowEvent::Moved {
+                                    x: self.cfg.x,
+                                    y: self.cfg.y,
+                                });
+                            }
+
+                            if (self.cfg.width, self.cfg.height) != drag.size_start {
+                                events.push(WindowEvent::Resized {
+                                    width: self.cfg.width,
+                                    height: self.cfg.height,
+                                });
+                            }
                         }
                     }
 
@@ -553,25 +650,15 @@ impl OverlayWindow for X11Window {
             self.refresh_monitors();
         }
 
+        if self.drag.is_none() {
+            self.update_refresh();
+        }
+
         events
     }
 
     fn refresh_hz(&self) -> f64 {
-        let (center_x, center_y) = (
-            self.pos.0 + self.cfg.width as i32 / 2,
-            self.pos.1 + self.cfg.height as i32 / 2,
-        );
-
-        self.monitors
-            .iter()
-            .find(|monitor| {
-                center_x >= monitor.x
-                    && center_y >= monitor.y
-                    && center_x < monitor.x + monitor.width as i32
-                    && center_y < monitor.y + monitor.height as i32
-            })
-            .or_else(|| find_monitor(&self.monitors, &self.cfg.monitor))
-            .map_or(60.0, |monitor| monitor.refresh_hz)
+        self.refresh_hz
     }
 
     fn backend(&self) -> &'static str {

@@ -21,10 +21,10 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW,
 };
 
-use super::win32::{list_monitors, monitor_info, screen_pos, wide};
-use super::{find_monitor, rgba_to_bgra, MonitorInfo, OverlayWindow, WindowConfig, WindowEvent};
+use super::win32::{monitor_info, wide};
+use super::{rgba_to_bgra, OverlayWindow, WindowConfig, WindowEvent};
 
-const MONITOR_REFRESH_EVERY: Duration = Duration::from_secs(5);
+const REFRESH_CHECK_EVERY: Duration = Duration::from_secs(5);
 
 struct Shared {
     //last frame as bgra on WM_PAINT
@@ -181,8 +181,7 @@ pub struct FramedWin32Window {
     hwnd: HWND,
     shared: Box<Shared>,
     cfg: WindowConfig,
-    monitors: Vec<MonitorInfo>,
-    monitors_at: Instant,
+    refresh_checked_at: Instant,
     refresh_hz: f64,
 }
 
@@ -191,8 +190,7 @@ impl FramedWin32Window {
         unsafe {
             SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-            let monitors = list_monitors();
-            let (x, y) = screen_pos(&monitors, cfg);
+            let (x, y) = (cfg.x, cfg.y);
             let (outer_width, outer_height) = outer_size(cfg.width, cfg.height);
             let title = wide("Input Overlay");
 
@@ -241,8 +239,7 @@ impl FramedWin32Window {
                 hwnd,
                 shared,
                 cfg: cfg.clone(),
-                monitors,
-                monitors_at: Instant::now(),
+                refresh_checked_at: Instant::now(),
                 refresh_hz: 60.0,
             };
 
@@ -294,11 +291,9 @@ impl OverlayWindow for FramedWin32Window {
     }
 
     fn configure(&mut self, cfg: &WindowConfig) {
-        self.monitors = list_monitors();
-        self.monitors_at = Instant::now();
         self.cfg = cfg.clone();
 
-        let (x, y) = screen_pos(&self.monitors, cfg);
+        let (x, y) = (cfg.x, cfg.y);
         let (outer_width, outer_height) = outer_size(cfg.width, cfg.height);
 
         unsafe {
@@ -335,10 +330,7 @@ impl OverlayWindow for FramedWin32Window {
                 let mut rect: RECT = std::mem::zeroed();
 
                 if GetWindowRect(self.hwnd, &mut rect) != 0 {
-                    let (monitor_x, monitor_y) = find_monitor(&self.monitors, &self.cfg.monitor)
-                        .map_or((0, 0), |monitor| (monitor.x, monitor.y));
-
-                    let (x, y) = (rect.left - monitor_x, rect.top - monitor_y);
+                    let (x, y) = (rect.left, rect.top);
 
                     if (x, y) != (self.cfg.x, self.cfg.y) {
                         self.cfg.x = x;
@@ -361,9 +353,8 @@ impl OverlayWindow for FramedWin32Window {
             }
         }
 
-        if self.monitors_at.elapsed() >= MONITOR_REFRESH_EVERY {
-            self.monitors = list_monitors();
-            self.monitors_at = Instant::now();
+        if self.refresh_checked_at.elapsed() >= REFRESH_CHECK_EVERY {
+            self.refresh_checked_at = Instant::now();
             self.update_refresh();
         }
 

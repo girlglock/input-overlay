@@ -689,7 +689,7 @@ pub fn run() {
     let mut overlay = {
         let tx = tx.clone();
 
-        Overlay::new(overlay_bus, data_dir.join("overlay-fonts"), move |event| {
+        Overlay::new(overlay_bus, data_dir.clone(), move |event| {
             let _ = tx.send(AppMsg::Overlay(event));
 
             ui::wake();

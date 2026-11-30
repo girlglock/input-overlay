@@ -48,7 +48,7 @@ pub struct SettingsView {
 
 impl SettingsView {
     pub fn open(app: &App, notray: bool) -> Option<Self> {
-        let win = Win::open("Input Overlay - Settings", 720, 580, true, "settings.rml")?;
+        let win = Win::open("Input Overlay - Settings", 720, 456, true, "settings.rml")?;
         let cfg = app.config();
 
         let mut view = Self {
@@ -80,7 +80,6 @@ impl SettingsView {
         view.apply_theme_label(app.dark_theme());
         view.init_analog_keyboards();
         crate::services::gamepad::ensure_running();
-        view.init_overlay_monitors(&cfg.overlay.monitor);
         view.apply_config(&cfg);
         view.apply_overlay_status(&app.overlay_status);
         view.apply_status(&app.server_status());
@@ -196,27 +195,6 @@ impl SettingsView {
     }
 
     //overlay tab-----------------------------------------------------------------------
-    fn init_overlay_monitors(&self, selected: &str) {
-        let w = self.win;
-
-        w.select_clear("overlay-monitor");
-        w.select_add("overlay-monitor", "Primary", "");
-
-        let monitors = crate::onscreen::window::list_monitors();
-
-        for monitor in &monitors {
-            w.select_add("overlay-monitor", &monitor.label, &monitor.id);
-        }
-
-        if !selected.is_empty() && !monitors.iter().any(|monitor| monitor.id == selected) {
-            w.select_add(
-                "overlay-monitor",
-                &format!("{selected} (not connected)"),
-                selected,
-            );
-        }
-    }
-
     fn apply_overlay_config(&self, overlay: &OverlayConfig) {
         let w = self.win;
 
@@ -224,10 +202,6 @@ impl SettingsView {
         w.set_checked("overlay-use-link", overlay.use_link);
         w.set_value("overlay-json-file", &overlay.json_file);
         w.set_value("overlay-link", &overlay.link);
-        w.set_value("overlay-resolution", &overlay.resolution);
-        w.set_value("overlay-monitor", &overlay.monitor);
-        w.set_value("overlay-x", &overlay.x.to_string());
-        w.set_value("overlay-y", &overlay.y.to_string());
         w.set_checked("overlay-unlocked", !overlay.locked);
         w.set_checked("overlay-window-mode", overlay.window_mode);
         w.set_value("overlay-background", &overlay.background);
@@ -276,21 +250,17 @@ impl SettingsView {
         let original = &self.original.overlay;
         let parse_cap =
             |id: &str, fallback: u32| w.value(id).trim().parse::<u32>().unwrap_or(fallback);
-        let resolution = w.value("overlay-resolution").trim().to_string();
 
         OverlayConfig {
             enabled: w.checked("overlay-enabled"),
             use_link: w.checked("overlay-use-link"),
             link: w.value("overlay-link").trim().to_string(),
             json_file: w.value("overlay-json-file").trim().to_string(),
-            resolution: if resolution.is_empty() {
-                OverlayConfig::default().resolution
-            } else {
-                resolution
-            },
-            monitor: w.value("overlay-monitor"),
-            x: w.value("overlay-x").trim().parse().unwrap_or(original.x),
-            y: w.value("overlay-y").trim().parse().unwrap_or(original.y),
+
+            //follow the window, moved and resized on screen
+            resolution: original.resolution.clone(),
+            x: original.x,
+            y: original.y,
 
             //applied live from the checkbox
             locked: original.locked,
@@ -318,8 +288,8 @@ impl SettingsView {
 
         let footer = match (&status.error, status.running) {
             (Some(_), _) => "on-screen overlay: ERROR",
-            (None, true) => "on-screen overlay: ON",
-            (None, false) => "on-screen overlay: OFF",
+            (None, true) => "on-screen overlay is on",
+            (None, false) => "on-screen overlay is on",
         };
 
         w.set_text("overlay-status", footer);
@@ -339,9 +309,9 @@ impl SettingsView {
         }
 
         let note = if self.overlay_hz > 0.0 {
-            format!("0 = the monitor's refresh rate ({:.0} Hz, also the max). Video mousepad backgrounds need OBS.", self.overlay_hz)
+            format!("0 = the monitor's refresh rate ({:.0} Hz, also the max)", self.overlay_hz)
         } else {
-            "0 = the monitor's refresh rate (also the max). Video mousepad backgrounds need OBS."
+            "0 = the monitor's refresh rate (also the max)"
                 .to_string()
         };
 
@@ -428,10 +398,7 @@ impl SettingsView {
     }
 
     pub fn overlay_resized(&mut self, width: u32, height: u32) {
-        let resolution = format!("{width}x{height}");
-
-        self.win.set_value("overlay-resolution", &resolution);
-        self.original.overlay.resolution = resolution;
+        self.original.overlay.resolution = format!("{width}x{height}");
     }
 
     //turned on or off from the tray or window doid
@@ -452,8 +419,6 @@ impl SettingsView {
     }
 
     pub fn overlay_moved(&mut self, x: i32, y: i32) {
-        self.win.set_value("overlay-x", &x.to_string());
-        self.win.set_value("overlay-y", &y.to_string());
         self.original.overlay.x = x;
         self.original.overlay.y = y;
     }

@@ -3,11 +3,9 @@ use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EnumDisplayMonitors,
-    EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromWindow, SelectObject, AC_SRC_ALPHA,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromWindow, SelectObject, AC_SRC_ALPHA,
     AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DEVMODEW, DIB_RGB_COLORS,
     ENUM_CURRENT_SETTINGS, HBITMAP, HDC, HGDIOBJ, HMONITOR, MONITORINFO, MONITORINFOEXW,
     MONITOR_DEFAULTTONEAREST,
@@ -20,20 +18,21 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetWindowLongPtrW,
     GetWindowRect, LoadCursorW, PeekMessageW, RegisterClassExW, SetCursor, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, TranslateMessage, UpdateLayeredWindow, GWLP_USERDATA, GWL_EXSTYLE,
-    HTCAPTION, HTTRANSPARENT, HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, MA_NOACTIVATE,
-    MONITORINFOF_PRIMARY, MSG, PM_REMOVE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SW_SHOWNOACTIVATE, ULW_ALPHA, WM_EXITSIZEMOVE, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_SETCURSOR,
-    WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT,
+    HTTOPRIGHT, HTTRANSPARENT, HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, MA_NOACTIVATE, MINMAXINFO,
+    MSG, PM_REMOVE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SW_SHOWNOACTIVATE, ULW_ALPHA, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_MOUSEACTIVATE,
+    WM_NCCALCSIZE, WM_NCHITTEST, WM_SETCURSOR, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_THICKFRAME,
 };
 
-use super::{find_monitor, rgba_to_bgra, MonitorInfo, OverlayWindow, WindowConfig, WindowEvent};
+use super::{rgba_to_bgra, Edges, MonitorInfo, OverlayWindow, WindowConfig, WindowEvent, MIN_SIZE};
 
 pub use super::win32_framed::FramedWin32Window;
 
 //checking if the overlay isnt below something
 const TOPMOST_EVERY: Duration = Duration::from_secs(2);
-const MONITOR_REFRESH_EVERY: Duration = Duration::from_secs(5);
+const REFRESH_CHECK_EVERY: Duration = Duration::from_secs(5);
 
 pub(crate) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -50,6 +49,32 @@ struct Shared {
     moved: Cell<bool>,
 }
 
+unsafe fn hit_test(hwnd: HWND, lparam: LPARAM) -> u32 {
+    let mut rect: RECT = std::mem::zeroed();
+
+    if GetWindowRect(hwnd, &mut rect) == 0 {
+        return HTCAPTION;
+    }
+
+    let cursor_x = (lparam & 0xffff) as i16 as i32 - rect.left;
+    let cursor_y = ((lparam >> 16) & 0xffff) as i16 as i32 - rect.top;
+    let width = (rect.right - rect.left).max(1) as u32;
+    let height = (rect.bottom - rect.top).max(1) as u32;
+    let edges = Edges::at(cursor_x as f64, cursor_y as f64, width, height);
+
+    match (edges.left, edges.right, edges.top, edges.bottom) {
+        (true, _, true, _) => HTTOPLEFT,
+        (_, true, true, _) => HTTOPRIGHT,
+        (true, _, _, true) => HTBOTTOMLEFT,
+        (_, true, _, true) => HTBOTTOMRIGHT,
+        (true, ..) => HTLEFT,
+        (_, true, ..) => HTRIGHT,
+        (_, _, true, _) => HTTOP,
+        (_, _, _, true) => HTBOTTOM,
+        _ => HTCAPTION,
+    }
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let shared = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Shared;
 
@@ -60,13 +85,25 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 return if shared.locked.get() {
                     HTTRANSPARENT as LRESULT
                 } else {
-                    HTCAPTION as LRESULT
+                    hit_test(hwnd, lparam) as LRESULT
                 };
             }
 
-            WM_SETCURSOR if !shared.locked.get() => {
+            WM_SETCURSOR if !shared.locked.get() && (lparam & 0xffff) as u32 == HTCAPTION => {
                 SetCursor(LoadCursorW(null_mut(), IDC_SIZEALL));
                 return 1;
+            }
+
+            //only there so windows it be resized
+            WM_NCCALCSIZE if wparam != 0 => return 0,
+
+            WM_GETMINMAXINFO => {
+                let info = &mut *(lparam as *mut MINMAXINFO);
+
+                info.ptMinTrackSize.x = MIN_SIZE;
+                info.ptMinTrackSize.y = MIN_SIZE;
+
+                return 0;
             }
 
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
@@ -137,58 +174,15 @@ pub(crate) unsafe fn monitor_info(monitor: HMONITOR) -> Option<MonitorInfo> {
     }
 
     let rect = info.monitorInfo.rcMonitor;
-    let id = from_wide(&info.szDevice);
-    let (width, height) = (
-        (rect.right - rect.left).max(0) as u32,
-        (rect.bottom - rect.top).max(0) as u32,
-    );
-    let refresh_hz = device_refresh_hz(&info.szDevice);
-    let primary = info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0;
-    let short = id.trim_start_matches(r"\\.\").to_string();
 
     Some(MonitorInfo {
-        label: format!(
-            "{short} ({width}x{height} @ {refresh_hz:.0}Hz{})",
-            if primary { ", primary" } else { "" }
-        ),
-        id,
+        id: from_wide(&info.szDevice),
         x: rect.left,
         y: rect.top,
-        width,
-        height,
-        refresh_hz,
-        primary,
+        width: (rect.right - rect.left).max(0) as u32,
+        height: (rect.bottom - rect.top).max(0) as u32,
+        refresh_hz: device_refresh_hz(&info.szDevice),
     })
-}
-
-unsafe extern "system" fn enum_monitor(
-    monitor: HMONITOR,
-    _: HDC,
-    _: *mut RECT,
-    data: LPARAM,
-) -> BOOL {
-    let list = &mut *(data as *mut Vec<MonitorInfo>);
-
-    if let Some(info) = monitor_info(monitor) {
-        list.push(info);
-    }
-
-    1
-}
-
-pub fn list_monitors() -> Vec<MonitorInfo> {
-    let mut list: Vec<MonitorInfo> = Vec::new();
-
-    unsafe {
-        EnumDisplayMonitors(
-            null_mut(),
-            null(),
-            Some(enum_monitor),
-            &mut list as *mut Vec<MonitorInfo> as LPARAM,
-        );
-    }
-
-    list
 }
 
 pub struct Win32Window {
@@ -200,8 +194,7 @@ pub struct Win32Window {
     dib_size: (u32, u32),
     shared: Box<Shared>,
     cfg: WindowConfig,
-    monitors: Vec<MonitorInfo>,
-    monitors_at: Instant,
+    refresh_checked_at: Instant,
     refresh_hz: f64,
     shown: bool,
     topmost_at: Instant,
@@ -213,8 +206,7 @@ impl Win32Window {
             //without this windows scales the window on scaled displays and it gets blurry
             SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-            let monitors = list_monitors();
-            let (x, y) = screen_pos(&monitors, cfg);
+            let (x, y) = (cfg.x, cfg.y);
             let mut ex_style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
 
             if cfg.locked {
@@ -227,7 +219,7 @@ impl Win32Window {
                 ex_style,
                 class_name().as_ptr(),
                 title.as_ptr(),
-                WS_POPUP,
+                WS_POPUP | WS_THICKFRAME,
                 x,
                 y,
                 cfg.width.max(1) as i32,
@@ -260,8 +252,7 @@ impl Win32Window {
                 dib_size: (0, 0),
                 shared,
                 cfg: cfg.clone(),
-                monitors,
-                monitors_at: Instant::now(),
+                refresh_checked_at: Instant::now(),
                 refresh_hz: 60.0,
                 shown: false,
                 topmost_at: Instant::now(),
@@ -332,17 +323,6 @@ impl Win32Window {
         self.dib_size = (0, 0);
     }
 
-    fn monitor_origin(&self) -> (i32, i32) {
-        find_monitor(&self.monitors, &self.cfg.monitor)
-            .map_or((0, 0), |monitor| (monitor.x, monitor.y))
-    }
-}
-
-pub(crate) fn screen_pos(monitors: &[MonitorInfo], cfg: &WindowConfig) -> (i32, i32) {
-    let (monitor_x, monitor_y) =
-        find_monitor(monitors, &cfg.monitor).map_or((0, 0), |monitor| (monitor.x, monitor.y));
-
-    (monitor_x + cfg.x, monitor_y + cfg.y)
 }
 
 impl OverlayWindow for Win32Window {
@@ -412,17 +392,13 @@ impl OverlayWindow for Win32Window {
                 SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex_style);
             }
 
-            self.monitors = list_monitors();
-            self.monitors_at = Instant::now();
             self.cfg = cfg.clone();
-
-            let (x, y) = screen_pos(&self.monitors, cfg);
 
             SetWindowPos(
                 self.hwnd,
                 HWND_TOPMOST,
-                x,
-                y,
+                cfg.x,
+                cfg.y,
                 cfg.width.max(1) as i32,
                 cfg.height.max(1) as i32,
                 SWP_NOACTIVATE | SWP_FRAMECHANGED,
@@ -443,18 +419,30 @@ impl OverlayWindow for Win32Window {
                 DispatchMessageW(&msg);
             }
 
+            //resize/drag end
             if self.shared.moved.replace(false) {
                 let mut rect: RECT = std::mem::zeroed();
 
                 if GetWindowRect(self.hwnd, &mut rect) != 0 {
-                    let (monitor_x, monitor_y) = self.monitor_origin();
+                    let width = (rect.right - rect.left).max(1) as u32;
+                    let height = (rect.bottom - rect.top).max(1) as u32;
 
-                    self.cfg.x = rect.left - monitor_x;
-                    self.cfg.y = rect.top - monitor_y;
-                    events.push(WindowEvent::Moved {
-                        x: self.cfg.x,
-                        y: self.cfg.y,
-                    });
+                    if (rect.left, rect.top) != (self.cfg.x, self.cfg.y) {
+                        self.cfg.x = rect.left;
+                        self.cfg.y = rect.top;
+
+                        events.push(WindowEvent::Moved {
+                            x: self.cfg.x,
+                            y: self.cfg.y,
+                        });
+                    }
+
+                    if (width, height) != (self.cfg.width, self.cfg.height) {
+                        self.cfg.width = width;
+                        self.cfg.height = height;
+
+                        events.push(WindowEvent::Resized { width, height });
+                    }
                 }
 
                 self.update_refresh();
@@ -474,9 +462,8 @@ impl OverlayWindow for Win32Window {
             }
         }
 
-        if self.monitors_at.elapsed() >= MONITOR_REFRESH_EVERY {
-            self.monitors = list_monitors();
-            self.monitors_at = Instant::now();
+        if self.refresh_checked_at.elapsed() >= REFRESH_CHECK_EVERY {
+            self.refresh_checked_at = Instant::now();
             self.update_refresh();
         }
 

@@ -6,13 +6,15 @@ use std::sync::{Arc, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use renderer::overlay_link::{decode_json_config, decode_link, default_layout, default_settings, DecodedLink};
-use renderer::render::{frame_interval, FpsCaps, Renderer};
-use window::{OverlayWindow, WindowConfig, WindowEvent};
 use io_ws_common::input_event::InputEvent;
 use io_ws_common::services::config::OverlayConfig;
+use renderer::overlay_link::{
+    decode_json_config, decode_link, default_layout, default_settings, DecodedLink,
+};
+use renderer::render::{frame_interval, FpsCaps, Renderer};
 use tiny_skia::{Color, Paint, Pixmap, PixmapPaint, Rect, Transform};
 use tokio::sync::broadcast;
+use window::{OverlayWindow, WindowConfig, WindowEvent};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(2);
 const DEFAULT_SIZE: (u32, u32) = (512, 512);
@@ -45,14 +47,23 @@ enum Command {
 
 pub struct Overlay {
     bus: broadcast::Sender<InputEvent>,
-    fonts_dir: PathBuf,
+    data_dir: PathBuf,
     notify: Notify,
     worker: Option<(Sender<Command>, JoinHandle<()>)>,
 }
 
 impl Overlay {
-    pub fn new(bus: broadcast::Sender<InputEvent>, fonts_dir: PathBuf, notify: impl Fn(OverlayEvent) + Send + Sync + 'static) -> Self {
-        Self { bus, fonts_dir, notify: Arc::new(notify), worker: None }
+    pub fn new(
+        bus: broadcast::Sender<InputEvent>,
+        data_dir: PathBuf,
+        notify: impl Fn(OverlayEvent) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            bus,
+            data_dir,
+            notify: Arc::new(notify),
+            worker: None,
+        }
     }
 
     pub fn apply(&mut self, cfg: &OverlayConfig) {
@@ -65,7 +76,11 @@ impl Overlay {
             return;
         }
 
-        if self.worker.as_ref().is_some_and(|(_, handle)| handle.is_finished()) {
+        if self
+            .worker
+            .as_ref()
+            .is_some_and(|(_, handle)| handle.is_finished())
+        {
             self.stop();
         }
 
@@ -78,17 +93,25 @@ impl Overlay {
         }
 
         let (tx, rx) = std::sync::mpsc::channel();
-        let (cfg, events, notify, fonts_dir) = (cfg.clone(), self.bus.subscribe(), self.notify.clone(), self.fonts_dir.clone());
+        let (cfg, events, notify, data_dir) = (
+            cfg.clone(),
+            self.bus.subscribe(),
+            self.notify.clone(),
+            self.data_dir.clone(),
+        );
 
         match std::thread::Builder::new()
             .name("ScreenOverlay".into())
-            .spawn(move || run(cfg, rx, events, notify, &fonts_dir))
+            .spawn(move || run(cfg, rx, events, notify, &data_dir))
         {
             Ok(handle) => self.worker = Some((tx, handle)),
 
             Err(e) => {
                 tracing::error!("overlay: failed to spawn thread: {e}");
-                (self.notify)(OverlayEvent::Status(OverlayStatus { error: Some(e.to_string()), ..Default::default() }));
+                (self.notify)(OverlayEvent::Status(OverlayStatus {
+                    error: Some(e.to_string()),
+                    ..Default::default()
+                }));
             }
         }
     }
@@ -131,7 +154,8 @@ fn prepare_fonts(dir: &Path) {
                 let _ = std::fs::create_dir_all(parent);
             }
 
-            let up_to_date = std::fs::metadata(&path).is_ok_and(|meta| meta.len() == file.data.len() as u64);
+            let up_to_date =
+                std::fs::metadata(&path).is_ok_and(|meta| meta.len() == file.data.len() as u64);
 
             if !up_to_date {
                 if let Err(e) = std::fs::write(&path, &file.data) {
@@ -150,8 +174,12 @@ pub fn parse_resolution(text: &str) -> (u32, u32) {
     let text = text.trim().to_lowercase();
 
     if let Some((width, height)) = text.split_once('x') {
-        if let (Ok(width), Ok(height)) = (width.trim().parse::<u32>(), height.trim().parse::<u32>()) {
-            return (width.clamp(MIN_DIMENSION, MAX_DIMENSION), height.clamp(MIN_DIMENSION, MAX_DIMENSION));
+        if let (Ok(width), Ok(height)) = (width.trim().parse::<u32>(), height.trim().parse::<u32>())
+        {
+            return (
+                width.clamp(MIN_DIMENSION, MAX_DIMENSION),
+                height.clamp(MIN_DIMENSION, MAX_DIMENSION),
+            );
         }
     }
 
@@ -162,7 +190,6 @@ fn window_config(cfg: &OverlayConfig) -> WindowConfig {
     let (width, height) = parse_resolution(&cfg.resolution);
 
     WindowConfig {
-        monitor: cfg.monitor.clone(),
         x: cfg.x,
         y: cfg.y,
         width,
@@ -175,7 +202,10 @@ fn window_config(cfg: &OverlayConfig) -> WindowConfig {
 //"#rrggbb" or "rrggbb", anything else back to green
 pub fn parse_background(text: &str) -> Color {
     let hex = text.trim().trim_start_matches('#');
-    let channel = |start: usize| hex.get(start..start + 2).and_then(|digits| u8::from_str_radix(digits, 16).ok());
+    let channel = |start: usize| {
+        hex.get(start..start + 2)
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+    };
 
     match (hex.len(), channel(0), channel(2), channel(4)) {
         (6, Some(r), Some(g), Some(b)) => Color::from_rgba8(r, g, b, 255),
@@ -273,7 +303,11 @@ fn draw_unlocked_hint(pixmap: &mut Pixmap) {
 //render thread--------------------------------------------------------------------
 
 fn status_of(window: &dyn OverlayWindow) -> OverlayStatus {
-    OverlayStatus { running: true, refresh_hz: window.refresh_hz(), error: None }
+    OverlayStatus {
+        running: true,
+        refresh_hz: window.refresh_hz(),
+        error: None,
+    }
 }
 
 fn run(
@@ -281,21 +315,28 @@ fn run(
     commands: Receiver<Command>,
     mut events: broadcast::Receiver<InputEvent>,
     notify: Notify,
-    fonts_dir: &Path,
+    data_dir: &Path,
 ) {
-    prepare_fonts(fonts_dir);
+    prepare_fonts(&data_dir.join("overlay-fonts"));
 
     let mut window = match window::create(&window_config(&cfg)) {
         Ok(window) => window,
 
         Err(e) => {
             tracing::error!("overlay: couldn't open the overlay window: {e}");
-            notify(OverlayEvent::Status(OverlayStatus { error: Some(e), ..Default::default() }));
+            notify(OverlayEvent::Status(OverlayStatus {
+                error: Some(e),
+                ..Default::default()
+            }));
             return;
         }
     };
 
-    tracing::info!("overlay: showing on screen ({}, {:.0} Hz)", window.backend(), window.refresh_hz());
+    tracing::info!(
+        "overlay: showing on screen ({}, {:.0} Hz)",
+        window.backend(),
+        window.refresh_hz()
+    );
 
     let mut status = status_of(window.as_ref());
 
@@ -326,7 +367,10 @@ fn run(
 
                             Err(e) => {
                                 tracing::error!("overlay: couldn't open the overlay window: {e}");
-                                notify(OverlayEvent::Status(OverlayStatus { error: Some(e), ..Default::default() }));
+                                notify(OverlayEvent::Status(OverlayStatus {
+                                    error: Some(e),
+                                    ..Default::default()
+                                }));
                                 return;
                             }
                         };
@@ -379,6 +423,9 @@ fn run(
 
                     return;
                 }
+
+                #[cfg(target_os = "linux")]
+                WindowEvent::Redraw => changed = true,
             }
         }
 
@@ -423,7 +470,14 @@ fn run(
                     //background so the window can be keyed out
                     if let Some(mut backed) = Pixmap::new(pixmap.width(), pixmap.height()) {
                         backed.fill(parse_background(&cfg.background));
-                        backed.draw_pixmap(0, 0, pixmap.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                        backed.draw_pixmap(
+                            0,
+                            0,
+                            pixmap.as_ref(),
+                            &PixmapPaint::default(),
+                            Transform::identity(),
+                            None,
+                        );
                         pixmap = backed;
                     }
                 } else if !cfg.locked {

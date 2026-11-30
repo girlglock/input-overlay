@@ -39,15 +39,15 @@
 							<label for="autostart" id="autostart-label">Start with Windows</label>
 						</div>
 						<div class="field-row">
-							<input type="checkbox" id="ws-enabled"/>
-							<label for="ws-enabled">Enable WebSocket Server</label>
-						</div>
-						<p class="muted-note general-note">Sends your inputs to browser sources and the web overlay. Not needed for the on-screen overlay.</p>
-						<div class="field-row">
 							<input type="checkbox" id="overlay-enabled"/>
 							<label for="overlay-enabled">Show the on-screen overlay</label>
 						</div>
-						<p class="muted-note general-note">Set it up in the On-Screen Overlay tab.</p>
+						<div class="field-row">
+							<input type="checkbox" id="ws-enabled"/>
+							<label for="ws-enabled">Enable WebSocket Server</label>
+						</div>
+						<p class="muted-note general-note">Sends your inputs to browser sources and web overlays</p>
+						<p class="muted-note general-note">Not needed for the on-screen overlay</p>
 					</fieldset>
 
 					<fieldset>
@@ -66,8 +66,8 @@
 
 				<div class="settings-main">
 				<menu role="tablist">
-					<button role="tab" id="tab-btn-server" aria-selected="true">WS Server</button>
-					<button role="tab" id="tab-btn-overlay" aria-selected="false">On-Screen Overlay</button>
+					<button role="tab" id="tab-btn-overlay" aria-selected="true">On-Screen Overlay</button>
+					<button role="tab" id="tab-btn-server" aria-selected="false">WS Server</button>
 					<button role="tab" id="tab-btn-input" aria-selected="false">Input</button>
 					<button role="tab" id="tab-btn-advanced" aria-selected="false">Advanced</button>
 				</menu>
@@ -159,30 +159,10 @@
 					</fieldset>
 					<fieldset>
 						<legend>Placement</legend>
-						<div class="field-row-stacked" style="width: 100%;">
-							<label for="overlay-monitor">Monitor</label>
-							<select id="overlay-monitor" style="width: 100%;">
-								<option value="">Primary</option>
-							</select>
-						</div>
-						<div class="field-row" style="align-items: flex-end;">
-							<div class="field-row-stacked" style="flex: 2;">
-								<label for="overlay-resolution">Size (WxH)</label>
-								<input type="text" id="overlay-resolution" style="width: 100%;"/>
-							</div>
-							<div class="field-row-stacked" style="flex: 1;">
-								<label for="overlay-x">X</label>
-								<input type="text" id="overlay-x" style="width: 100%;"/>
-							</div>
-							<div class="field-row-stacked" style="flex: 1;">
-								<label for="overlay-y">Y</label>
-								<input type="text" id="overlay-y" style="width: 100%;"/>
-							</div>
-						</div>
 						<div id="overlay-unlock-group">
 							<div class="field-row">
 								<input type="checkbox" id="overlay-unlocked"/>
-								<label for="overlay-unlocked">Unlock overlay (drag it to move it)</label>
+								<label for="overlay-unlocked">Unlock overlay (drag to move, edges to resize)</label>
 							</div>
 							<p class="muted-note" style="margin-top: 6dp;">Locked, clicks go through it. Locks again when this window closes.</p>
 						</div>

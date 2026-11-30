@@ -10,18 +10,16 @@ mod x11;
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonitorInfo {
     pub id: String,
-    pub label: String,
     pub x: i32,
     pub y: i32,
     pub width: u32,
     pub height: u32,
     pub refresh_hz: f64,
-    pub primary: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowConfig {
-    pub monitor: String,
+    //desktop coordinates, not tied to a monitor
     pub x: i32,
     pub y: i32,
     pub width: u32,
@@ -38,6 +36,10 @@ pub enum WindowEvent {
 
     #[cfg(target_os = "linux")]
     Closed,
+
+    //a new surface came up empty (eg the overlay hopped to another output) and needs a frame
+    #[cfg(target_os = "linux")]
+    Redraw,
 }
 
 pub trait OverlayWindow {
@@ -77,29 +79,77 @@ pub fn create(cfg: &WindowConfig) -> Result<Box<dyn OverlayWindow>, String> {
     }
 }
 
-pub fn list_monitors() -> Vec<MonitorInfo> {
-    #[cfg(windows)]
-    {
-        win32::list_monitors()
-    }
+pub(crate) fn monitor_at(list: &[MonitorInfo], x: i32, y: i32) -> Option<&MonitorInfo> {
+    let distance = |monitor: &MonitorInfo| {
+        let right = monitor.x + monitor.width as i32;
+        let bottom = monitor.y + monitor.height as i32;
+        let outside_x = (monitor.x - x).max(x - (right - 1)).max(0) as i64;
+        let outside_y = (monitor.y - y).max(y - (bottom - 1)).max(0) as i64;
 
-    #[cfg(target_os = "linux")]
-    {
-        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-            if let Some(list) = wayland::list_monitors() {
-                return list;
-            }
-        }
+        outside_x * outside_x + outside_y * outside_y
+    };
 
-        x11::list_monitors()
-    }
+    list.iter().min_by_key(|monitor| distance(monitor))
 }
 
-pub(crate) fn find_monitor<'a>(list: &'a [MonitorInfo], id: &str) -> Option<&'a MonitorInfo> {
-    list.iter()
-        .find(|monitor| !id.is_empty() && monitor.id == id)
-        .or_else(|| list.iter().find(|monitor| monitor.primary))
-        .or_else(|| list.first())
+pub(crate) const MIN_SIZE: i32 = 64;
+const EDGE_GRAB: f64 = 8.0;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Edges {
+    pub left: bool,
+    pub right: bool,
+    pub top: bool,
+    pub bottom: bool,
+}
+
+impl Edges {
+    //grope zones
+    pub fn at(x: f64, y: f64, width: u32, height: u32) -> Self {
+        let (width, height) = (width as f64, height as f64);
+        let grab_x = EDGE_GRAB.min(width / 4.0);
+        let grab_y = EDGE_GRAB.min(height / 4.0);
+
+        Self {
+            left: x < grab_x,
+            right: x >= width - grab_x,
+            top: y < grab_y,
+            bottom: y >= height - grab_y,
+        }
+    }
+
+    pub fn any(self) -> bool {
+        self.left || self.right || self.top || self.bottom
+    }
+
+    //new geo
+    pub fn apply(self, start: (i32, i32, u32, u32), delta_x: i32, delta_y: i32) -> (i32, i32, u32, u32) {
+        let (mut x, mut y) = (start.0, start.1);
+        let (mut width, mut height) = (start.2 as i32, start.3 as i32);
+
+        if self.right {
+            width = (width + delta_x).max(MIN_SIZE);
+        }
+
+        if self.bottom {
+            height = (height + delta_y).max(MIN_SIZE);
+        }
+
+        if self.left {
+            let new_width = (width - delta_x).max(MIN_SIZE);
+
+            x += width - new_width;
+            width = new_width;
+        }
+
+        if self.top {
+            let new_height = (height - delta_y).max(MIN_SIZE);
+
+            y += height - new_height;
+            height = new_height;
+        }
+
+        (x, y, width as u32, height as u32)
+    }
 }
 
 //premulted rgba to premulted bgra, which is what win32 dibs, x11 argb visuals and wl_shm argb8888 want
