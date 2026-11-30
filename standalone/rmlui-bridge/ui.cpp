@@ -20,7 +20,6 @@
 
 static ui_host g_host = {};
 static std::deque<ui_event> g_events;
-static bool g_dark = false;
 static bool g_gl_loaded = false;
 //no fancy super cool larper xp titlebar on wayland because im lazy and not willing to do allthat
 static bool g_native_frame = false;
@@ -649,8 +648,6 @@ extern "C" int ui_open_window(const char* title, int width, int height, int resi
 		return 0;
 	}
 
-	w->context->ActivateTheme("dark", g_dark);
-
 	w->document = w->context->LoadDocument(document);
 
 	if (!w->document)
@@ -734,17 +731,6 @@ extern "C" void ui_focus_window(int window)
 		glfwRestoreWindow(w->glfw);
 		glfwShowWindow(w->glfw);
 		glfwFocusWindow(w->glfw);
-	}
-}
-
-extern "C" void ui_set_dark_theme(int dark)
-{
-	g_dark = dark != 0;
-
-	for (auto& w : g_windows)
-	{
-		w->context->ActivateTheme("dark", g_dark);
-		w->needs_render = true;
 	}
 }
 

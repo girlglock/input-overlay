@@ -19,7 +19,6 @@ pub struct Config {
     pub linux_evdev_keyboard_device: String,
     pub linux_raw_mouse_device: String,
     pub dismissed_update_versions: Vec<String>,
-    pub theme: Option<String>,
     pub flush_hz: u32,
 
     #[serde(skip_serializing_if = "OverlayConfig::is_default")]
@@ -95,7 +94,6 @@ impl Default for Config {
             linux_evdev_keyboard_device: String::new(),
             linux_raw_mouse_device: String::new(),
             dismissed_update_versions: Vec::new(),
-            theme: None,
             flush_hz: 125,
             overlay: OverlayConfig::default(),
         }

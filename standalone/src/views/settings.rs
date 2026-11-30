@@ -77,7 +77,6 @@ impl SettingsView {
             &format!("Input Overlay | Version: {VERSION}<br/>(latest)"),
         );
         win.set_text("status-version", &format!("v{VERSION}"));
-        view.apply_theme_label(app.dark_theme());
         view.init_analog_keyboards();
         crate::services::gamepad::ensure_running();
         view.apply_config(&cfg);
@@ -150,7 +149,7 @@ impl SettingsView {
         self.set_dirty(false);
     }
 
-    fn read_config(&self, app: &App) -> Config {
+    fn read_config(&self) -> Config {
         let w = self.win;
         let host = w.value("host").trim().to_string();
         let cpu = w.value("cpu-affinity");
@@ -189,7 +188,6 @@ impl SettingsView {
             #[cfg(not(target_os = "linux"))]
             linux_raw_mouse_device: self.original.linux_raw_mouse_device.clone(),
             dismissed_update_versions: self.original.dismissed_update_versions.clone(),
-            theme: Some(if app.dark_theme() { "dark" } else { "light" }.into()),
             overlay: self.read_overlay_config(),
         }
     }
@@ -318,10 +316,10 @@ impl SettingsView {
         w.set_text("overlay-fps-note", &note);
     }
 
-    pub fn overlay_file_picked(&mut self, app: &App, path: &std::path::Path) {
+    pub fn overlay_file_picked(&mut self, path: &std::path::Path) {
         self.win
             .set_value("overlay-json-file", &path.to_string_lossy());
-        self.refresh_dirty(app);
+        self.refresh_dirty();
     }
 
     //colour picker------------------------------------------------------------------
@@ -388,13 +386,13 @@ impl SettingsView {
         self.color_from_sliders();
     }
 
-    fn apply_picked_color(&mut self, app: &App) {
+    fn apply_picked_color(&mut self) {
         let hex = self.win.value("color-hex");
 
         self.win.set_value("overlay-background", &hex);
         self.apply_background_swatch(&hex);
         self.win.set_hidden("color-modal", true);
-        self.refresh_dirty(app);
+        self.refresh_dirty();
     }
 
     pub fn overlay_resized(&mut self, width: u32, height: u32) {
@@ -440,11 +438,8 @@ impl SettingsView {
         self.win.close();
     }
 
-    fn refresh_dirty(&mut self, app: &App) {
-        let mut current = self.read_config(app);
-
-        current.theme = self.original.theme.clone();
-
+    fn refresh_dirty(&mut self) {
+        let current = self.read_config();
         let mut original = self.original.clone();
 
         original.host = if original.host.trim().is_empty() {
@@ -568,11 +563,11 @@ impl SettingsView {
         self.win.set_inner_rml("key-list", &rml);
     }
 
-    fn add_to_whitelist(&mut self, app: &App, name: &str) {
+    fn add_to_whitelist(&mut self, name: &str) {
         if !self.whitelist.iter().any(|key| key == name) {
             self.whitelist.push(name.to_string());
             self.render_key_list();
-            self.refresh_dirty(app);
+            self.refresh_dirty();
         }
     }
 
@@ -601,12 +596,6 @@ impl SettingsView {
         for id in ["http-host", "http-port", "open-http-btn"] {
             self.win.set_disabled(id, !enabled);
         }
-    }
-
-    fn apply_theme_label(&self, dark: bool) {
-        self.win
-            .set_text("theme-toggle", if dark { "dark" } else { "light" });
-        self.win.set_class("theme-toggle", "active", dark);
     }
 
     fn select_tab(&self, tab: &str) {
@@ -644,7 +633,7 @@ impl SettingsView {
         }
     }
 
-    fn regenerate_token(&mut self, app: &App) {
+    fn regenerate_token(&mut self) {
         use rand::Rng;
 
         let mut rng = rand::thread_rng();
@@ -654,7 +643,7 @@ impl SettingsView {
 
         self.win.set_value("auth-token", &token);
         self.win.set_value("auth-token-shown", &token);
-        self.refresh_dirty(app);
+        self.refresh_dirty();
     }
 
     pub fn apply_update_info(&mut self, info: &UpdateInfo) {
@@ -811,7 +800,7 @@ impl SettingsView {
             match ev.kind {
                 EventKind::KeyDown(key) => {
                     if let Some(name) = system::key_name(key) {
-                        self.add_to_whitelist(app, name);
+                        self.add_to_whitelist(name);
                     }
 
                     self.set_listening(false);
@@ -820,7 +809,7 @@ impl SettingsView {
 
                 EventKind::MouseDown(button) if ev.id != "add-key-btn" => {
                     if let Some(name) = system::mouse_button_name(button) {
-                        self.add_to_whitelist(app, name);
+                        self.add_to_whitelist(name);
                     }
 
                     self.set_listening(false);
@@ -828,7 +817,7 @@ impl SettingsView {
                 }
 
                 EventKind::Wheel => {
-                    self.add_to_whitelist(app, "mouse_wheel");
+                    self.add_to_whitelist("mouse_wheel");
                     self.set_listening(false);
                     return;
                 }
@@ -860,7 +849,7 @@ impl SettingsView {
             if idx < self.whitelist.len() {
                 self.whitelist.remove(idx);
                 self.render_key_list();
-                self.refresh_dirty(app);
+                self.refresh_dirty();
             }
 
             return;
@@ -881,13 +870,6 @@ impl SettingsView {
                 self.win.set_hidden("clients-modal", true)
             }
 
-            "theme-toggle" => {
-                let dark = !app.dark_theme();
-                let _ = app.set_theme(dark);
-
-                self.apply_theme_label(dark);
-            }
-
             "show-token" => {
                 let token = self.win.value(self.token_field());
 
@@ -902,7 +884,7 @@ impl SettingsView {
                 self.show_msg("token copied", false);
             }
 
-            "regen-token" => self.regenerate_token(app),
+            "regen-token" => self.regenerate_token(),
             "add-key-btn" => self.set_listening(!self.listening),
 
             "open-http-btn" if self.http_enabled => {
@@ -929,7 +911,7 @@ impl SettingsView {
                 open_url(&format!("http://{host}:{port}"));
             }
 
-            "save-btn" => match app.save_config(self.read_config(app)) {
+            "save-btn" => match app.save_config(self.read_config()) {
                 Ok(()) => {
                     self.original = app.config();
                     self.set_dirty(false);
@@ -942,7 +924,7 @@ impl SettingsView {
             "modal-keep-btn" => self.win.set_hidden("discard-modal", true),
             "overlay-browse-btn" => app.pick_overlay_file(),
             "overlay-background-swatch" => self.open_color_picker(),
-            "color-ok-btn" => self.apply_picked_color(app),
+            "color-ok-btn" => self.apply_picked_color(),
             "color-cancel-btn" => self.win.set_hidden("color-modal", true),
 
             "modal-discard-btn" => {
@@ -1019,24 +1001,24 @@ impl SettingsView {
                 let host = self.win.value("host");
 
                 self.win.set_value("http-host", &host);
-                self.refresh_dirty(app);
+                self.refresh_dirty();
             }
 
             "overlay-use-link" => {
                 self.apply_overlay_source_rows(self.win.checked("overlay-use-link"));
-                self.refresh_dirty(app);
+                self.refresh_dirty();
             }
 
             "color-hue" | "color-saturation" | "color-brightness" => self.color_from_sliders(),
             "color-hex" => self.color_from_hex(),
             "overlay-window-mode" => {
                 self.apply_overlay_window_mode(self.win.checked("overlay-window-mode"));
-                self.refresh_dirty(app);
+                self.refresh_dirty();
             }
 
             "overlay-background" => {
                 self.apply_background_swatch(&self.win.value("overlay-background"));
-                self.refresh_dirty(app);
+                self.refresh_dirty();
             }
 
             "overlay-unlocked" => {
@@ -1045,7 +1027,7 @@ impl SettingsView {
                 self.set_overlay_unlocked(app, unlocked);
             }
 
-            _ => self.refresh_dirty(app),
+            _ => self.refresh_dirty(),
         }
     }
 

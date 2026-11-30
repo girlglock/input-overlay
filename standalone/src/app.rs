@@ -72,24 +72,6 @@ impl App {
         self.status.lock().unwrap().clone()
     }
 
-    pub fn dark_theme(&self) -> bool {
-        match self.config.lock().unwrap().theme.as_deref() {
-            Some("dark") => true,
-            Some("light") => false,
-            _ => crate::system::system_prefers_dark(),
-        }
-    }
-
-    pub fn set_theme(&mut self, dark: bool) -> Result<(), String> {
-        ui::set_dark_theme(dark);
-
-        let mut cfg = self.config.lock().unwrap();
-
-        cfg.theme = Some(if dark { "dark" } else { "light" }.to_string());
-
-        services::config::save(&self.config_path, &cfg).map_err(|e| e.to_string())
-    }
-
     pub fn save_config(&mut self, new_cfg: Config) -> Result<(), String> {
         let need_overlay = self.config.lock().unwrap().overlay != new_cfg.overlay;
 
@@ -521,7 +503,7 @@ impl Views {
             Some(view) if view.win.exists() => view.win.focus(),
 
             _ => {
-                if ensure_ui(app) {
+                if ensure_ui() {
                     self.settings = SettingsView::open(app, notray);
                 }
             }
@@ -553,7 +535,7 @@ impl Views {
     }
 }
 
-fn ensure_ui(app: &App) -> bool {
+fn ensure_ui() -> bool {
     if ui::is_active() {
         return true;
     }
@@ -564,7 +546,6 @@ fn ensure_ui(app: &App) -> bool {
     }
 
     load_fonts();
-    ui::set_dark_theme(app.dark_theme());
 
     true
 }
@@ -733,7 +714,7 @@ pub fn run() {
     }
 
     if let Some(version) = post_update_version {
-        if ensure_ui(&app) {
+        if ensure_ui() {
             views.post_update = PostUpdateView::open(&version);
         }
     }
@@ -790,7 +771,7 @@ pub fn run() {
                         view.apply_update_info(&info);
                     }
 
-                    if views.update.is_none() && ensure_ui(&app) {
+                    if views.update.is_none() && ensure_ui() {
                         views.update = UpdateView::open(&info);
                     }
                 }
@@ -877,7 +858,7 @@ pub fn run() {
 
                 AppMsg::OverlayFilePicked(path) => {
                     if let Some(view) = views.settings.as_mut() {
-                        view.overlay_file_picked(&app, &path);
+                        view.overlay_file_picked(&path);
                     }
                 }
 

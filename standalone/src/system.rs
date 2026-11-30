@@ -82,57 +82,6 @@ pub fn is_admin() -> bool {
     }
 }
 
-pub fn system_prefers_dark() -> bool {
-    #[cfg(windows)]
-    unsafe {
-        use windows::core::w;
-        use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
-
-        let mut value: u32 = 1;
-        let mut size = std::mem::size_of::<u32>() as u32;
-
-        let ok = RegGetValueW(
-            HKEY_CURRENT_USER,
-            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-            w!("AppsUseLightTheme"),
-            RRF_RT_REG_DWORD,
-            None,
-            Some(&mut value as *mut u32 as *mut _),
-            Some(&mut size),
-        )
-        .is_ok();
-
-        ok && value == 0
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        portal_theme_dark().unwrap_or(false)
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn portal_theme_dark() -> zbus::Result<bool> {
-    let conn = zbus::blocking::Connection::session()?;
-
-    let reply = conn.call_method(
-        Some("org.freedesktop.portal.Desktop"),
-        "/org/freedesktop/portal/desktop",
-        Some("org.freedesktop.portal.Settings"),
-        "Read",
-        &("org.freedesktop.appearance", "color-scheme"),
-    )?;
-
-    let value: zbus::zvariant::OwnedValue = reply.body().deserialize()?;
-    let mut value: &zbus::zvariant::Value = &value;
-
-    while let zbus::zvariant::Value::Value(inner) = value {
-        value = inner;
-    }
-
-    Ok(matches!(value, zbus::zvariant::Value::U32(1)))
-}
-
 pub fn system_font(family: &str, bold: bool) -> Option<PathBuf> {
     #[cfg(windows)]
     {

@@ -40,7 +40,6 @@ void ui_close_window(int window);
 int ui_window_exists(int window);
 void ui_minimize_window(int window);
 void ui_focus_window(int window);
-void ui_set_dark_theme(int dark);
 
 void ui_set_inner_rml(int window, const char* id, const char* rml);
 void ui_set_attribute(int window, const char* id, const char* name, const char* value);

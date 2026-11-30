@@ -53,7 +53,6 @@ extern "C" {
     fn ui_window_exists(window: c_int) -> c_int;
     fn ui_minimize_window(window: c_int);
     fn ui_focus_window(window: c_int);
-    fn ui_set_dark_theme(dark: c_int);
     fn ui_set_inner_rml(window: c_int, id: *const c_char, rml: *const c_char);
     fn ui_set_attribute(
         window: c_int,
@@ -233,10 +232,6 @@ pub fn load_font(path: &str, family: &str, weight: i32, fallback: bool) -> bool 
             fallback as c_int,
         ) != 0
     }
-}
-
-pub fn set_dark_theme(dark: bool) {
-    unsafe { ui_set_dark_theme(dark as c_int) }
 }
 
 pub fn frame(max_wait: Duration) {
