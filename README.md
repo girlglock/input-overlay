@@ -118,7 +118,7 @@
 <summary><b>linux additional dependencies</b></summary>
 
 ```bash
-sudo apt install build-essential cmake libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libudev-dev
+sudo apt install build-essential cmake libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libudev-dev libwayland-dev libxkbcommon-dev
 ```
 
 </details>
