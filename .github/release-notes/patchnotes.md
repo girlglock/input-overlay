@@ -75,6 +75,7 @@
 - added `user_mount` directory where you can add your own files to server whilst using the http server feature. this includes hosting custom http overlays or image/video assets
 - fixed an oversight that caused a analog keyboard to never be picked up again by the app after it got disconnected whilst the app was already running
 - fixed logs being spammed after said analog keyboard was disconnected
+- analog keyboards are now read through [Soup](https://github.com/calamity-inc/Soup), the library behind AnalogSense
 - added an override for the flush interval ws events which you can access from the advanced tab
 - ws events now carry a timestamp of when the input has happened
 - fixed "enable mouse movement" checkbox not taking effect when unchecked and the whitelist is empty

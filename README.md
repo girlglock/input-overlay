@@ -20,8 +20,8 @@
 ## features
 
 - **websocket connection with authentication** with support to stream your inputs to a secondary PC (e.g. a dedicated streaming PC)
-- **hall effect keyboard support** via the [AnalogSense SDK ported to rust](https://github.com/AnalogSense/JavaScript-SDK)
-  - if you want to PR/request a new device please do so on [AnalogSense](https://github.com/AnalogSense) instead this of repo.
+- **hall effect keyboard support** via [Soup](https://github.com/calamity-inc/Soup)
+  - if you want to PR/request a new device please do so on [Soup](https://github.com/calamity-inc/Soup) instead of this repo.
 - **mouse movement tracking** via the RawInputBuffer windows api to keep track while tabbed into games
 - **customizable layouts and labels** (labels support html `img src` tags, not officially though)
 - **dual PC support** (e.g. gaming PC to dedicated streaming PC)
@@ -112,7 +112,7 @@
 **1. install prerequisites**
 
 - [Rust stable toolchain](https://rustup.rs)
-- [CMake](https://cmake.org) and a C++17 compiler
+- [CMake](https://cmake.org) and a C++20 compiler
 
 <details>
 <summary><b>linux additional dependencies</b></summary>
@@ -123,7 +123,13 @@ sudo apt install build-essential cmake libx11-dev libxrandr-dev libxinerama-dev 
 
 </details>
 
-**2. build** (run from the repo root)
+**2. get the source**
+
+```bash
+git clone --recursive https://github.com/girlglock/input-overlay.git
+```
+
+**3. build** (run from the repo root)
 
 <details>
 <summary><b>both standalone and plugin</b></summary>

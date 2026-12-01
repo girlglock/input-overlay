@@ -38,7 +38,6 @@ instead of adding yourself to the `input` group (which gives access to **every**
      'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3434", GROUP="input-overlay", MODE="0660"' \
      'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="362d", GROUP="input-overlay", MODE="0660"' \
      'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="373b", GROUP="input-overlay", MODE="0660"' \
-     'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="372e", GROUP="input-overlay", MODE="0660"' \
      | sudo tee /etc/udev/rules.d/99-input-overlay-analog.rules
    ```
 

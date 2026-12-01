@@ -2,6 +2,8 @@
 
 First of all thanks for wanting to contribute!
 
-analog keyboard support is a port of the [AnalogSense SDK](https://github.com/AnalogSense/JavaScript-SDK), so if you'd like to add or request a new device, please do so over on [AnalogSense](https://github.com/AnalogSense) instead of this repo (either universal plugin or js sdk).
+analog keyboard support comes from [Soup](https://github.com/calamity-inc/Soup) (`soup/AnalogueKeyboard.cpp`), the library behind [AnalogSense](https://github.com/AnalogSense). so if you'd like to add or request a new device, please do so over on Soup instead of this repo.
 
-This benefits all projects that decide to use the sdk rather than isolating the newly added device to this repo only :p
+This benefits all projects that use it rather than isolating the newly added device to this repo only :p
+
+once soup supports it, the device also needs an entry in `common/src/services/analog/catalog.rs` here (and its vendor id in the udev rule in `.github/release-notes/linux-setup.md`)
