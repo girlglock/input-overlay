@@ -1222,7 +1222,6 @@ name = "io-ws-common"
 version = "0.1.0"
 dependencies = [
  "cc",
- "chrono",
  "evdev",
  "libc",
  "sdl3-sys",
