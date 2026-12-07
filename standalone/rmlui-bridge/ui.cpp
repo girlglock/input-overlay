@@ -17,6 +17,7 @@ extern "C" void io_wayland_start_resize(GLFWwindow* window, int edges);
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -215,6 +216,9 @@ struct UiWindow {
 	int resize_edges = 0;
 	double resize_cursor_x = 0, resize_cursor_y = 0;
 	int resize_x = 0, resize_y = 0, resize_width = 0, resize_height = 0;
+
+	//when a [data-keep-visible] elem needs more space
+	int min_height = 0;
 };
 
 static constexpr int EDGE_LEFT = 1, EDGE_RIGHT = 2, EDGE_TOP = 4, EDGE_BOTTOM = 8;
@@ -503,7 +507,7 @@ static void UpdateDragAndResize(UiWindow* w)
 			new_width = std::max(MIN_WIDTH, w->resize_width + delta_x);
 
 		if (w->resize_edges & EDGE_BOTTOM)
-			new_height = std::max(MIN_HEIGHT, w->resize_height + delta_y);
+			new_height = std::max(w->min_height, w->resize_height + delta_y);
 
 		if (w->resize_edges & EDGE_LEFT)
 		{
@@ -513,7 +517,7 @@ static void UpdateDragAndResize(UiWindow* w)
 
 		if (w->resize_edges & EDGE_TOP)
 		{
-			new_height = std::max(MIN_HEIGHT, w->resize_height - delta_y);
+			new_height = std::max(w->min_height, w->resize_height - delta_y);
 			new_y = w->resize_y + w->resize_height - new_height;
 		}
 
@@ -529,6 +533,67 @@ static bool IsMinimized(UiWindow* w)
 	glfwGetFramebufferSize(w->glfw, &framebuffer_width, &framebuffer_height);
 
 	return glfwGetWindowAttrib(w->glfw, GLFW_ICONIFIED) || framebuffer_width <= 0 || framebuffer_height <= 0;
+}
+
+static void UpdateMinHeight(UiWindow* w)
+{
+	if (!w->resizable)
+		return;
+
+	Rml::ElementList elements;
+
+	w->document->QuerySelectorAll(elements, "[data-keep-visible]");
+
+	float overflow = -std::numeric_limits<float>::infinity();
+
+	for (Rml::Element* element : elements)
+	{
+		const float top = element->GetAbsoluteOffset(Rml::BoxArea::Content).y;
+		const float bottom = top + element->GetBox().GetSize(Rml::BoxArea::Content).y;
+
+		float children_bottom = top;
+
+		for (int i = 0; i < element->GetNumChildren(); i++)
+		{
+			Rml::Element* child = element->GetChild(i);
+
+			if (!child->IsVisible())
+				continue;
+
+			const Rml::Box& box = child->GetBox();
+
+			const float child_bottom = child->GetAbsoluteOffset(Rml::BoxArea::Border).y + box.GetSize(Rml::BoxArea::Border).y +
+				box.GetEdge(Rml::BoxArea::Margin, Rml::BoxEdge::Bottom);
+
+			children_bottom = std::max(children_bottom, child_bottom);
+		}
+
+		overflow = std::max(overflow, children_bottom - bottom);
+	}
+
+	if (elements.empty())
+		overflow = 0;
+
+	int width, height, framebuffer_width, framebuffer_height;
+
+	glfwGetWindowSize(w->glfw, &width, &height);
+	glfwGetFramebufferSize(w->glfw, &framebuffer_width, &framebuffer_height);
+
+	if (framebuffer_height <= 0)
+		return;
+
+	const float pixels_to_window = float(height) / float(framebuffer_height);
+	const int min_height = std::max(MIN_HEIGHT, height + int(std::ceil(overflow * pixels_to_window)));
+
+	if (min_height == w->min_height)
+		return;
+
+	w->min_height = min_height;
+	glfwSetWindowSizeLimits(w->glfw, MIN_WIDTH, min_height, GLFW_DONT_CARE, GLFW_DONT_CARE);
+
+	//something something admin warning or update noti
+	if (height < min_height)
+		glfwSetWindowSize(w->glfw, width, min_height);
 }
 
 static bool RenderWindow(UiWindow* w)
@@ -558,6 +623,7 @@ static bool RenderWindow(UiWindow* w)
 	}
 
 	w->context->Update();
+	UpdateMinHeight(w);
 	glClearColor(0, 0, 0, 0);
 	glClear(GL_COLOR_BUFFER_BIT);
 	w->renderer->BeginFrame();

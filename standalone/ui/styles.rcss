@@ -15,7 +15,7 @@
 
 #status-version { flex-grow: 0; }
 
-menu[role=tablist] { margin: 10dp 0 0; }
+menu[role=tablist] { margin: 5dp 0 0; }
 
 .field-row, .window-body .field-row { margin: 10dp 0 0; }
 fieldset > legend + .field-row,
@@ -172,6 +172,8 @@ body [hidden] { display: none; }
 	display: flex;
 	flex-direction: column;
 }
+/* reaches down to the bottom of the tab panel */
+.settings-side .about-group { flex: 1; margin-bottom: 0; }
 .about-body { margin-top: 0; }
 
 #linux-devices { margin-bottom: 8dp; }

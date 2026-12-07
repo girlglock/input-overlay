@@ -50,7 +50,7 @@
 						<p class="muted-note general-note">Not needed for the on-screen overlay</p>
 					</fieldset>
 
-					<fieldset>
+					<fieldset class="about-group" data-keep-visible="">
 						<legend>About</legend>
 						<div class="field-row-stacked about-body">
 							<div class="field-row-stacked">
