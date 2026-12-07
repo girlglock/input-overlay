@@ -4,26 +4,26 @@ use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 
-use crate::services::updater::{download_bytes, UpdateInfo};
+use crate::services::updater::{download_verified, Download, UpdateInfo};
 
-const ASSET_NAME: &str = "input-overlay-ws-windows.zip";
+//for a manifest without an exe name
 const EXE_NAME: &str = "input-overlay-ws.exe";
 
 pub async fn check(current_version: &str, dismissed: &[String]) -> Option<UpdateInfo> {
-    crate::services::updater::check(current_version, dismissed, ASSET_NAME).await
+    crate::services::updater::check(current_version, dismissed, true).await
 }
 
 pub async fn download_and_apply(
-    download_url: &str,
+    download: &Download,
     version: &str,
     current_exe: &Path,
     emit: &(dyn Fn(u32, &str) + Send + Sync),
 ) -> Result<(), String> {
-    let zip_bytes = download_bytes(download_url, &emit).await?;
+    let zip_bytes = download_verified(download, &emit).await?;
 
     emit(72, "extracting...");
 
-    let new_exe = extract_exe_from_zip(&zip_bytes)?;
+    let new_exe = extract_exe_from_zip(&zip_bytes, download.exe.as_deref().unwrap_or(EXE_NAME))?;
 
     emit(90, "scheduling restart...");
     schedule_replace(current_exe, &new_exe, version)?;
@@ -33,7 +33,7 @@ pub async fn download_and_apply(
     Ok(())
 }
 
-fn extract_exe_from_zip(zip_bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+fn extract_exe_from_zip(zip_bytes: &[u8], exe_name: &str) -> Result<std::path::PathBuf, String> {
     let cursor = std::io::Cursor::new(zip_bytes);
     let mut archive = zip::ZipArchive::new(cursor).map_err(|e| e.to_string())?;
 
@@ -41,7 +41,7 @@ fn extract_exe_from_zip(zip_bytes: &[u8]) -> Result<std::path::PathBuf, String> 
 
     std::fs::create_dir_all(&tmp_dir).map_err(|e| e.to_string())?;
 
-    let out_path = tmp_dir.join(EXE_NAME);
+    let out_path = tmp_dir.join(exe_name);
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -49,7 +49,7 @@ fn extract_exe_from_zip(zip_bytes: &[u8]) -> Result<std::path::PathBuf, String> 
         if Path::new(entry.name())
             .file_name()
             .and_then(|name| name.to_str())
-            == Some(EXE_NAME)
+            == Some(exe_name)
         {
             let mut buf = Vec::new();
 
@@ -59,7 +59,7 @@ fn extract_exe_from_zip(zip_bytes: &[u8]) -> Result<std::path::PathBuf, String> 
         }
     }
 
-    Err(format!("'{EXE_NAME}' not found in zip"))
+    Err(format!("'{exe_name}' not found in zip"))
 }
 
 fn schedule_replace(current_exe: &Path, new_exe: &Path, version: &str) -> Result<(), String> {

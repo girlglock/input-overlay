@@ -120,13 +120,13 @@ button.key-tag:hover { color: #ff9b00; }
 .update-gif { max-width: 64dp; }
 .update-popup-version { color: #fff; font-size: 32dp; line-height: 28dp; margin: 0; }
 .update-notes-group { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.update-notes { flex: 1; overflow-y: auto; min-height: 0; color: #ddd; word-break: break-word; }
+.update-notes { flex: 1; overflow-y: auto; min-height: 0; color: #ddd; word-break: break-word; line-height: 18dp; }
 .update-notes h1, .update-notes h2, .update-notes h3 { color: #fff; margin: 6dp 0 3dp; font-size: 16dp; font-weight: normal; }
-.update-notes p { margin: 3dp 0; line-height: 1.5; }
+.update-notes p { margin: 3dp 0; }
 .update-notes ul, .update-notes ol { margin: 3dp 0; padding-left: 16dp; }
 .update-notes li { margin: 2dp 0; }
 .update-notes li .marker { display: inline-block; width: 12dp; margin-left: -12dp; }
-.update-notes code { background-color: #000; color: #c0c0c0; font-family: "Perfect DOS VGA 437 Win"; padding: 1dp 4dp; }
+.update-notes code { background-color: #000; color: #c0c0c0; font-family: "Perfect DOS VGA 437 Win"; line-height: 18dp; padding: 0 4dp; }
 .update-notes pre { padding: 4dp 8dp; margin: 3dp 0; }
 .update-notes pre code { background-color: transparent; color: #c0c0c0; padding: 0; }
 .update-notes a { color: #ddd; }

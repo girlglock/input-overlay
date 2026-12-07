@@ -27,6 +27,10 @@ impl UpdateView {
 
         win.set_inner_rml("update-notes", &markdown::to_rml(notes));
 
+        if info.download.is_none() {
+            win.set_text("update-now-btn", "Open Release Page");
+        }
+
         Some(Self {
             win,
             info: info.clone(),
@@ -48,6 +52,11 @@ impl UpdateView {
             }
 
             (EventKind::Click, "update-notes-link") => open_url(&self.info.release_url),
+
+            (EventKind::Click, "update-now-btn") if self.info.download.is_none() => {
+                open_url(&self.info.release_url);
+                self.win.close();
+            }
 
             (EventKind::Click, "update-now-btn") if !self.updating => {
                 self.updating = true;

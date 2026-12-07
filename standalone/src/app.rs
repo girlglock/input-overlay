@@ -307,8 +307,12 @@ impl App {
     }
 
     pub fn apply_update(&self, info: &UpdateInfo) {
+        let Some(download) = info.download.clone() else {
+            return;
+        };
+
         let tx = self.tx.clone();
-        let (url, version) = (info.download_url.clone(), info.version.clone());
+        let version = info.version.clone();
 
         runtime().spawn(async move {
             let progress_tx = tx.clone();
@@ -321,12 +325,12 @@ impl App {
 
             #[cfg(windows)]
             let result = match std::env::current_exe() {
-                Ok(exe) => services::windows::updater::download_and_apply(&url, &version, &exe, &progress).await,
+                Ok(exe) => services::windows::updater::download_and_apply(&download, &version, &exe, &progress).await,
                 Err(e) => Err(e.to_string()),
             };
 
             #[cfg(target_os = "linux")]
-            let result = services::linux::updater::download_and_apply(&url, &version, &progress).await;
+            let result = services::linux::updater::download_and_apply(&download, &version, &progress).await;
 
             let _ = tx.send(match result {
                 Ok(()) => AppMsg::UpdateApplied,

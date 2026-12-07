@@ -104,10 +104,39 @@ jobs:
             fi
           } > RELEASE_BODY.md
 
+      - name: write update manifest
+        run: |
+          python3 - <<'EOF'
+          import hashlib, json, os
+
+          def sha256(path):
+              return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+          manifest = {
+              "version": os.environ["GITHUB_REF_NAME"].lstrip("v"),
+              "platforms": {
+                  "windows-x86_64": {
+                      "file": "input-overlay-ws-windows.zip",
+                      "exe": "input-overlay-ws.exe",
+                      "sha256": sha256("input-overlay-ws-windows.zip"),
+                  },
+                  "linux-x86_64": {
+                      "file": "input-overlay-ws.AppImage",
+                      "sha256": sha256("input-overlay-ws.AppImage"),
+                  },
+              },
+          }
+
+          json.dump(manifest, open("update.json", "w", encoding="utf-8"), indent=2)
+          EOF
+          cat update.json
+
       - name: make release
         uses: softprops/action-gh-release@v3
         with:
           files: |
+            update.json
+            .github/release-notes/patchnotes.md
             input-overlay-ws-windows.zip
             input-overlay-ws.AppImage
             input-overlay-obs-plugin-windows.zip

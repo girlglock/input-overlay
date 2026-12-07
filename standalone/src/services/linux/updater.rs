@@ -3,28 +3,25 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-use crate::services::updater::{download_bytes, UpdateInfo};
-
-const ASSET_NAME: &str = "input-overlay-ws.AppImage";
+use crate::services::updater::{download_verified, Download, UpdateInfo};
 
 pub fn appimage_path() -> Option<PathBuf> {
     std::env::var("APPIMAGE").ok().map(PathBuf::from)
 }
 
+//check if appimage can replace itself if not bad luck, off to release page you go
 pub async fn check(current_version: &str, dismissed: &[String]) -> Option<UpdateInfo> {
-    appimage_path()?;
-
-    crate::services::updater::check(current_version, dismissed, ASSET_NAME).await
+    crate::services::updater::check(current_version, dismissed, appimage_path().is_some()).await
 }
 
 pub async fn download_and_apply(
-    download_url: &str,
+    download: &Download,
     version: &str,
     emit: &(dyn Fn(u32, &str) + Send + Sync),
 ) -> Result<(), String> {
     let target_path = appimage_path().ok_or("updates are only supported for the appimage")?;
 
-    let bytes = download_bytes(download_url, &emit).await?;
+    let bytes = download_verified(download, &emit).await?;
 
     emit(72, "installing...");
 

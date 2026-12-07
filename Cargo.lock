@@ -1200,6 +1200,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "sha2",
  "smithay-client-toolkit",
  "time",
  "tiny-skia",

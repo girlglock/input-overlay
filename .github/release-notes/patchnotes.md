@@ -1,6 +1,6 @@
 <div align="center">*falls over and dies*<br><img src='https://cdn.7tv.app/emote/01KVQPM44RTRPF4GBB6666VKS5/4x.avif'></div>
 
-## configurator
+## [ configurator ]
 
 - added a file picker when the overlay is hosted locally via http server which lets you pick served files from the `user_mount` dir
 - added a "welcome popup" that asks you if you wanna use the web or obs plugin version (read more below)
@@ -13,52 +13,15 @@
 - you can drag n drop elements around in the element tree now
 - you can add more activator keys to elements that already exist
 
-<img src='https://femboy.beauty/idrlP7' width=400px>
-
-## overlay
+## [ overlay ]
 
 - added iso layout pipe bomb button
 - added a new element: input_history can be configured to show any amount of keys in a piano tiles style history in both vertical and horizontal layout. it can also highlight any key overlap.
-
-<img src='https://femboy.beauty/2jaoaT' width=200px>
-
 - added a bool to key and mouse elements: move to top on active, which will show the element at the very top of the order once active
 - added f13 to f24 keys
 - fixed the mouse_pad trail breaking its fadeout when it wraps around the pad
 
-## new pawsome obs plugin
-
-<details>
-<summary>read more</summary>
-
-  - this plugin handles both inputs and rendering. it uses a 2D renderer rather than CEF (browser source) to display the overlay inside your OBS.
-  - cons of using it
-     - it wont include several features like ws server, cpu affinity, flush hz, http server for dual pc support
-     - needs obs to be ran as admin on bimbows
-     - no updater
-  - pros
-    - its convenient to not need to run a separate app beside your obs
-    - only runs when obs runs
-    - minimizes the performance hit from a traditional browser source
-    - minimizes the input to overlay latency of the websocket round trip (the web based version tends to display the inputs a frame or so later)
-       - (not your actual input latency ie input -> game, this should be unaffected when using either version of the overlay since we are draining the rawinputbuffer rather than intercepting the inputs)
- - you can either load the overlay config from a exported json file or directly from a link similar to a browser source (pre 1.8.0 links are not supported!)
- - the obs plugin version should have feature parity between the web version, except for:
-   - its not being able to use mp4 files as the mouse_pad background. support for gifs has been added to both plugin and web version
-   - glow is being rendered quite differently. in order to optimize glow render time, instead of rendering it in a conventional way by using a blur i decided to count all key elements by scale and pre compute a glow texture for each key scale (eg if you overlay has 10 1x1 keys and 5 2x1 keys we compute 2 glow textures for 1x1 and 2x1) and reuse them for the keys rather than rendering expensive blur based glow in real time. this improves render time by a lot
-   - some fonts (arial pixel and borevs) needed to be substituted
- - gamepad elements work in the plugin too via sdl3
-
-<img src='https://femboy.beauty/EhQbqy' width=400px>
-
-> [!IMPORTANT]  
-> If you choose to try the plugin version make sure to close the standalone app version. (disable autostart if you wanna do a full switch)
-</details>
-
-## standalone app (formerly ws server)
-
-<details>
-<summary>read more</summary>
+## [ standalone app (formerly ws server) ]
 
 **general**
 - the ws server is now just the standalone app since it does more than WebSockets now.
@@ -96,4 +59,25 @@
 - the settings window and the on-screen overlay run natively on wayland now. (x11 support is still around dont worry)
 - evdev inputs carry their own timestamps now, bindows however only gets ones from when the rinb reaches the app
 
-</details>
+## [ new pawsome obs plugin ]
+
+- this plugin handles both inputs and rendering. it uses a 2D renderer rather than CEF (browser source) to display the overlay inside your OBS.
+  - cons of using it
+     - it wont include several features like ws server, cpu affinity, flush hz, http server for dual pc support
+     - needs obs to be ran as admin on bimbows
+     - no updater
+  - pros
+    - its convenient to not need to run a separate app beside your obs
+    - only runs when obs runs
+    - minimizes the performance hit from a traditional browser source
+    - minimizes the input to overlay latency of the websocket round trip (the web based version tends to display the inputs a frame or so later)
+       - (not your actual input latency ie input -> game, this should be unaffected when using either version of the overlay since we are draining the rawinputbuffer rather than intercepting the inputs)
+ - you can either load the overlay config from a exported json file or directly from a link similar to a browser source (pre 1.8.0 links are not supported!)
+ - the obs plugin version should have feature parity between the web version, except for:
+   - its not being able to use mp4 files as the mouse_pad background. support for gifs has been added to both plugin and web version
+   - glow is being rendered quite differently. in order to optimize glow render time, instead of rendering it in a conventional way by using a blur i decided to count all key elements by scale and pre compute a glow texture for each key scale (eg if you overlay has 10 1x1 keys and 5 2x1 keys we compute 2 glow textures for 1x1 and 2x1) and reuse them for the keys rather than rendering expensive blur based glow in real time. this improves render time by a lot
+   - some fonts (arial pixel and borevs) needed to be substituted
+ - gamepad elements work in the plugin too via sdl3
+
+> [!IMPORTANT]  
+> If you choose to try the plugin version make sure to close the standalone app version. (disable autostart if you wanna do a full switch)
