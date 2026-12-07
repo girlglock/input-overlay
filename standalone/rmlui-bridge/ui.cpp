@@ -5,6 +5,13 @@
 #include "RmlUi_Platform_GLFW.h"
 #include "RmlUi_Renderer_GL3.h"
 #include <GLFW/glfw3.h>
+
+#if defined(__linux__)
+//glfw-wayland-move.c
+extern "C" void io_wayland_start_move(GLFWwindow* window);
+extern "C" void io_wayland_start_resize(GLFWwindow* window, int edges);
+#endif
+
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
@@ -21,8 +28,7 @@
 static ui_host g_host = {};
 static std::deque<ui_event> g_events;
 static bool g_gl_loaded = false;
-//no fancy super cool larper xp titlebar on wayland because im lazy and not willing to do allthat
-static bool g_native_frame = false;
+static bool g_wayland = false;
 
 static constexpr double MIN_FRAME_TIME = 1.0 / 60.0;
 static GLFWwindow* g_cursor_window = nullptr;
@@ -215,6 +221,50 @@ static constexpr int EDGE_LEFT = 1, EDGE_RIGHT = 2, EDGE_TOP = 4, EDGE_BOTTOM = 
 static constexpr int RESIZE_BORDER = 5;
 static constexpr int MIN_WIDTH = 300, MIN_HEIGHT = 300;
 
+//0 when moving the window manually
+static bool StartCompositorMove(GLFWwindow* glfw)
+{
+#if defined(__linux__)
+	if (g_wayland)
+	{
+		io_wayland_start_move(glfw);
+
+		return true;
+	}
+#endif
+
+	return false;
+}
+
+//0 when resising the window manually
+static bool StartCompositorResize(GLFWwindow* glfw, int edges)
+{
+#if defined(__linux__)
+	if (g_wayland)
+	{
+		int xdg_edges = 0;
+
+		if (edges & EDGE_TOP)
+			xdg_edges |= 1;
+
+		if (edges & EDGE_BOTTOM)
+			xdg_edges |= 2;
+
+		if (edges & EDGE_LEFT)
+			xdg_edges |= 4;
+
+		if (edges & EDGE_RIGHT)
+			xdg_edges |= 8;
+
+		io_wayland_start_resize(glfw, xdg_edges);
+
+		return true;
+	}
+#endif
+
+	return false;
+}
+
 void WindowListener::ProcessEvent(Rml::Event& event)
 {
 	Rml::Element* target = event.GetTargetElement();
@@ -226,7 +276,7 @@ void WindowListener::ProcessEvent(Rml::Event& event)
 	case Rml::EventId::Blur: PushEvent(window->id, UI_EVENT_BLUR, 0, target); break;
 
 	case Rml::EventId::Mousedown:
-		if (g_native_frame || event.GetParameter<int>("button", 0) != 0 || window->hover_edges)
+		if (event.GetParameter<int>("button", 0) != 0 || window->hover_edges)
 			break;
 
 		for (Rml::Element* e = target; e; e = e->GetParentNode())
@@ -236,8 +286,12 @@ void WindowListener::ProcessEvent(Rml::Event& event)
 
 			if (e->HasAttribute("data-drag-region"))
 			{
-				window->dragging = true;
-				glfwGetCursorPos(window->glfw, &window->drag_x, &window->drag_y);
+				if (!StartCompositorMove(window->glfw))
+				{
+					window->dragging = true;
+					glfwGetCursorPos(window->glfw, &window->drag_x, &window->drag_y);
+				}
+
 				break;
 			}
 		}
@@ -358,6 +412,9 @@ static void SetupCallbacks(GLFWwindow* glfw)
 
 		if (action == GLFW_PRESS && button == GLFW_MOUSE_BUTTON_LEFT && w->hover_edges)
 		{
+			if (StartCompositorResize(gw, w->hover_edges))
+				return;
+
 			double x, y;
 			int window_x, window_y;
 
@@ -539,7 +596,7 @@ extern "C" int ui_init(const ui_host* host)
 	if (!glfwInit())
 		return 0;
 
-	g_native_frame = glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
+	g_wayland = glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
 	Rml::SetSystemInterface(&g_system_interface);
 	Rml::SetFileInterface(&g_file_interface);
 
@@ -585,9 +642,9 @@ extern "C" int ui_open_window(const char* title, int width, int height, int resi
 	glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
 	glfwWindowHint(GLFW_DEPTH_BITS, 0);
 	glfwWindowHint(GLFW_STENCIL_BITS, 0);
-	glfwWindowHint(GLFW_RESIZABLE, g_native_frame && resizable ? GLFW_TRUE : GLFW_FALSE);
-	glfwWindowHint(GLFW_DECORATED, g_native_frame ? GLFW_TRUE : GLFW_FALSE);
-	glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, g_native_frame ? GLFW_FALSE : GLFW_TRUE);
+	glfwWindowHint(GLFW_RESIZABLE, g_wayland && resizable ? GLFW_TRUE : GLFW_FALSE);
+	glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
+	glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
 	glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE);
 	glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
 	glfwWindowHintString(GLFW_X11_CLASS_NAME, "input-overlay-ws");
@@ -622,7 +679,7 @@ extern "C" int ui_open_window(const char* title, int width, int height, int resi
 
 	w->id = g_next_window_id++;
 	w->glfw = glfw;
-	w->resizable = resizable != 0 && !g_native_frame;
+	w->resizable = resizable != 0;
 	w->renderer = std::make_unique<UiRenderer>();
 
 	if (!*w->renderer)
@@ -658,21 +715,21 @@ extern "C" int ui_open_window(const char* title, int width, int height, int resi
 		return 0;
 	}
 
-	w->document->SetClass("native-frame", g_native_frame);
 	w->document->AddEventListener(Rml::EventId::Click, &w->listener);
 	w->document->AddEventListener(Rml::EventId::Change, &w->listener);
 	w->document->AddEventListener(Rml::EventId::Mousedown, &w->listener);
 	w->document->AddEventListener(Rml::EventId::Blur, &w->listener, true);
 	w->document->Show();
 
-	if (!g_native_frame && icon_rgba && icon_width > 0 && icon_height > 0)
+	//wl gets the icon from the desktop file
+	if (!g_wayland && icon_rgba && icon_width > 0 && icon_height > 0)
 	{
 		GLFWimage image = {icon_width, icon_height, const_cast<unsigned char*>(icon_rgba)};
 
 		glfwSetWindowIcon(glfw, 1, &image);
 	}
 
-	GLFWmonitor* monitor = g_native_frame ? nullptr : glfwGetPrimaryMonitor();
+	GLFWmonitor* monitor = g_wayland ? nullptr : glfwGetPrimaryMonitor();
 
 	if (monitor)
 	{

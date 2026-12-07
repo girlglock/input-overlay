@@ -40,12 +40,6 @@ a { color: #ddd; }
 }
 
 .window-body { margin: 0 8dp 6dp; }
-body.native-frame .title-bar { display: none; }
-body.native-frame .window {
-	border-radius: 0;
-	decorator: none;
-}
-body.native-frame .window-body { margin-top: 8dp; }
 
 .title-bar-controls button {
 	width: 18dp;

@@ -36,6 +36,10 @@ FetchContent_Declare(glfw
 
 FetchContent_MakeAvailable(freetype glfw)
 
+if(UNIX AND NOT APPLE)
+	target_sources(glfw PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/glfw-wayland-move.c")
+endif()
+
 target_include_directories(freetype PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/freetype")
 target_compile_definitions(freetype PRIVATE "FT_CONFIG_MODULES_H=<ftmodule_slim.h>")
 
