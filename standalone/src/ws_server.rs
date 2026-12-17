@@ -351,7 +351,14 @@ pub async fn run(
                             }
                         }
 
-                        _ = rebind_rx.changed() => break,
+                        //errs once the app drops the sender on shutdown
+                        changed = rebind_rx.changed() => {
+                            if changed.is_err() {
+                                return;
+                            }
+
+                            break;
+                        }
                     }
                 }
             }
@@ -372,7 +379,9 @@ pub async fn run(
                     notify(&state);
                 }
 
-                let _ = rebind_rx.changed().await;
+                if rebind_rx.changed().await.is_err() {
+                    return;
+                }
             }
         }
     }
