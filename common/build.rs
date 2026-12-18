@@ -1,38 +1,22 @@
 use std::path::Path;
 
 //what soup needs for analog keyboards
-const SOUP_SOURCES: &[&str] = &[
-    "AnalogueKeyboard",
-    "BitReader",
-    "CpuInfo",
-    "DigitalKeyboard",
-    "HardwareRng",
-    "HidReportDescriptor",
-    "Key",
-    "LcgRng",
-    "Module",
-    "Pattern",
-    "Pointer",
-    "Process",
-    "ProcessHandle",
-    "Range",
-    "Reader",
-    "Regex",
-    "RegexConstraint",
-    "RegexGroup",
-    "RegexGroupConstraint",
-    "SharedLibrary",
-    "Writer",
-    "alloc",
-    "base",
-    "bitutil",
-    "filesystem",
-    "hwHid",
-    "memGuard",
-    "os",
-    "rand",
-    "string",
-    "unicode",
+//0=both 1=linux 2=shitdows
+const SOUP_SOURCES: &[(&str, u8)] = &[
+    ("AnalogueKeyboard", 0),
+    ("CpuInfo", 1),
+    ("DigitalKeyboard", 0),
+    ("HardwareRng", 1),
+    ("HidReportDescriptor", 1),
+    ("Process", 2),
+    ("SharedLibrary", 1),
+    ("alloc", 0),
+    ("base", 0),
+    ("filesystem", 1),
+    ("hwHid", 0),
+    ("rand", 1),
+    ("string", 1),
+    ("unicode", 2),
 ];
 
 fn main() {
@@ -69,14 +53,19 @@ fn main() {
             .flag("/EHsc");
     }
 
-    for name in SOUP_SOURCES {
-        build.file(soup.join(format!("{name}.cpp")));
+    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    let current = if windows { 2 } else { 1 };
+
+    for (name, platform) in SOUP_SOURCES {
+        if *platform == 0 || *platform == current {
+            build.file(soup.join(format!("{name}.cpp")));
+        }
     }
 
     build.compile("soup_analog");
 
     //soup pulls most of its windows libs in with #pragma comment but thoe two
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+    if windows {
         for lib in ["setupapi", "ntdll"] {
             println!("cargo:rustc-link-lib={lib}");
         }
