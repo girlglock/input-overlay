@@ -153,10 +153,10 @@ jobs:
         run: |
           wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
           chmod +x appimagetool
-          mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/32x32/apps AppDir/usr/share/applications
+          mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps AppDir/usr/share/applications
           cp target/release/input-overlay-ws AppDir/usr/bin/
-          cp standalone/icons/icon.png AppDir/input-overlay-ws.png
-          cp standalone/icons/icon.png AppDir/usr/share/icons/hicolor/32x32/apps/input-overlay-ws.png
+          cp standalone/ui/assets/steamhappy.png AppDir/input-overlay-ws.png
+          cp standalone/ui/assets/steamhappy.png AppDir/usr/share/icons/hicolor/256x256/apps/input-overlay-ws.png
           ln -s input-overlay-ws.png AppDir/.DirIcon
           ln -s usr/bin/input-overlay-ws AppDir/AppRun
           printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Input Overlay' \

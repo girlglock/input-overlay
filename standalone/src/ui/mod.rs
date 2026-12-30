@@ -10,7 +10,7 @@ use image::RgbaImage;
 #[folder = "$CARGO_MANIFEST_DIR/ui"]
 struct UiAssets;
 
-pub const APP_ICON_PNG: &[u8] = include_bytes!("../../icons/icon.png");
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../../ui/assets/steamhappy.png");
 
 #[repr(C)]
 struct UiHost {

@@ -9,7 +9,7 @@
 	<div class="window">
 		<div class="title-bar" data-drag-region="">
 			<div class="title-bar-text" data-drag-region="">
-				<img src="assets/icon.png" style="width:16dp;height:16dp;vertical-align:middle;margin-right:4dp;"/>Update Available
+				<img src="assets/steamhappy.png" style="width:16dp;height:16dp;vertical-align:middle;margin-right:4dp;"/>Update Available
 			</div>
 			<div class="title-bar-controls">
 				<button aria-label="Close" id="close-btn"></button>
