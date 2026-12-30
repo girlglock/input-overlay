@@ -894,6 +894,7 @@ impl SettingsView {
 
             "modal-keep-btn" => self.win.set_hidden("discard-modal", true),
             "overlay-browse-btn" => app.pick_overlay_file(),
+            "overlay-center-btn" => app.center_overlay(),
             "overlay-background-swatch" => self.open_color_picker(),
             "color-ok-btn" => self.apply_picked_color(),
             "color-cancel-btn" => self.win.set_hidden("color-modal", true),

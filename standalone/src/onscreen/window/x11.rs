@@ -664,6 +664,10 @@ impl OverlayWindow for X11Window {
     fn backend(&self) -> &'static str {
         "x11"
     }
+
+    fn monitors(&self) -> Vec<MonitorInfo> {
+        self.monitors.clone()
+    }
 }
 
 impl Drop for X11Window {

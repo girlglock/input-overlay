@@ -162,9 +162,9 @@
 						<div id="overlay-unlock-group">
 							<div class="field-row">
 								<input type="checkbox" id="overlay-unlocked"/>
-								<label for="overlay-unlocked">Unlock overlay (drag to move, edges to resize)</label>
+								<label for="overlay-unlocked">Unlock overlay</label>
 							</div>
-							<p class="muted-note" style="margin-top: 6dp;">Locked, clicks go through it. Locks again when this window closes.</p>
+							<p class="muted-note" style="margin-top: 6dp;">Unlocked you are able to move and resize it.</p>
 						</div>
 						<div class="field-row">
 							<input type="checkbox" id="overlay-window-mode"/>
@@ -176,6 +176,9 @@
 							<div class="color-swatch" id="overlay-background-swatch"></div>
 						</div>
 						<p class="muted-note" style="margin-top: 6dp;">For window capture / greenscreen. Closing it turns the overlay off.</p>
+						<div class="field-row">
+							<button id="overlay-center-btn">Center overlay</button>
+						</div>
 					</fieldset>
 					<fieldset>
 						<legend>FPS Caps</legend>

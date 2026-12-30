@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromWindow, SelectObject, AC_SRC_ALPHA,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromWindow, SelectObject, AC_SRC_ALPHA,
     AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DEVMODEW, DIB_RGB_COLORS,
     ENUM_CURRENT_SETTINGS, HBITMAP, HDC, HGDIOBJ, HMONITOR, MONITORINFO, MONITORINFOEXW,
     MONITOR_DEFAULTTONEAREST,
@@ -183,6 +183,26 @@ pub(crate) unsafe fn monitor_info(monitor: HMONITOR) -> Option<MonitorInfo> {
         height: (rect.bottom - rect.top).max(0) as u32,
         refresh_hz: device_refresh_hz(&info.szDevice),
     })
+}
+
+pub(crate) fn all_monitors() -> Vec<MonitorInfo> {
+    unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> windows_sys::core::BOOL {
+        let list = &mut *(list as *mut Vec<MonitorInfo>);
+
+        if let Some(info) = monitor_info(monitor) {
+            list.push(info);
+        }
+
+        1
+    }
+
+    let mut list: Vec<MonitorInfo> = Vec::new();
+
+    unsafe {
+        EnumDisplayMonitors(null_mut(), null(), Some(collect), &mut list as *mut Vec<MonitorInfo> as LPARAM);
+    }
+
+    list
 }
 
 pub struct Win32Window {
@@ -476,6 +496,10 @@ impl OverlayWindow for Win32Window {
 
     fn backend(&self) -> &'static str {
         "win32"
+    }
+
+    fn monitors(&self) -> Vec<MonitorInfo> {
+        all_monitors()
     }
 }
 

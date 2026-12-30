@@ -45,6 +45,7 @@ type Notify = Arc<dyn Fn(OverlayEvent) + Send + Sync>;
 
 enum Command {
     Configure(OverlayConfig),
+    Center,
 }
 
 pub struct Overlay {
@@ -118,6 +119,13 @@ impl Overlay {
         }
     }
 
+    // for when everything else poops itself and you gotta do it manually
+    pub fn center(&mut self) {
+        if let Some((tx, _)) = &self.worker {
+            let _ = tx.send(Command::Center);
+        }
+    }
+
     fn stop(&mut self) {
         if let Some((tx, handle)) = self.worker.take() {
             drop(tx);
@@ -186,6 +194,25 @@ pub fn parse_resolution(text: &str) -> (u32, u32) {
     }
 
     DEFAULT_SIZE
+}
+
+fn keep_on_screen(window: &mut dyn OverlayWindow, cfg: &mut OverlayConfig, notify: &Notify) {
+    let (width, height) = parse_resolution(&cfg.resolution);
+    let (x, y) = window::on_screen(cfg.x, cfg.y, width, height, &window.monitors());
+
+    if (x, y) == (cfg.x, cfg.y) {
+        return;
+    }
+
+    tracing::info!("overlay: ({}, {}) is off screen, moved it to ({x}, {y})", cfg.x, cfg.y);
+    move_to(window, cfg, notify, x, y);
+}
+
+fn move_to(window: &mut dyn OverlayWindow, cfg: &mut OverlayConfig, notify: &Notify, x: i32, y: i32) {
+    cfg.x = x;
+    cfg.y = y;
+    window.configure(&window_config(cfg));
+    notify(OverlayEvent::Moved { x, y });
 }
 
 fn window_config(cfg: &OverlayConfig) -> WindowConfig {
@@ -352,10 +379,14 @@ fn run(
     };
 
     tracing::info!(
-        "overlay: showing on screen ({}, {:.0} Hz)",
+        "overlay: showing on screen at ({}, {}) ({}, {:.0} Hz)",
+        cfg.x,
+        cfg.y,
         window.backend(),
         window.refresh_hz()
     );
+
+    keep_on_screen(window.as_mut(), &mut cfg, &notify);
 
     let mut status = status_of(window.as_ref());
 
@@ -412,6 +443,17 @@ fn run(
 
                     caps = fps_caps(&new);
                     cfg = new;
+                    keep_on_screen(window.as_mut(), &mut cfg, &notify);
+                }
+
+                Ok(Command::Center) => {
+                    let (width, height) = parse_resolution(&cfg.resolution);
+
+                    if let Some((x, y)) = window::centered(cfg.x, cfg.y, width, height, &window.monitors()) {
+                        tracing::info!("overlay: centered at ({x}, {y})");
+                        move_to(window.as_mut(), &mut cfg, &notify, x, y);
+                        changed = true;
+                    }
                 }
 
                 Err(TryRecvError::Empty) => break,

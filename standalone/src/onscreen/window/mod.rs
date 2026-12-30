@@ -49,6 +49,7 @@ pub trait OverlayWindow {
     fn poll(&mut self) -> Vec<WindowEvent>;
     fn refresh_hz(&self) -> f64;
     fn backend(&self) -> &'static str;
+    fn monitors(&self) -> Vec<MonitorInfo>;
 }
 
 pub fn create(cfg: &WindowConfig) -> Result<Box<dyn OverlayWindow>, String> {
@@ -79,7 +80,6 @@ pub fn create(cfg: &WindowConfig) -> Result<Box<dyn OverlayWindow>, String> {
     }
 }
 
-#[cfg(target_os = "linux")]
 pub(crate) fn monitor_at(list: &[MonitorInfo], x: i32, y: i32) -> Option<&MonitorInfo> {
     let distance = |monitor: &MonitorInfo| {
         let right = monitor.x + monitor.width as i32;
@@ -91,6 +91,37 @@ pub(crate) fn monitor_at(list: &[MonitorInfo], x: i32, y: i32) -> Option<&Monito
     };
 
     list.iter().min_by_key(|monitor| distance(monitor))
+}
+
+pub fn on_screen(x: i32, y: i32, width: u32, height: u32, monitors: &[MonitorInfo]) -> (i32, i32) {
+    let center_x = x + width as i32 / 2;
+    let center_y = y + height as i32 / 2;
+
+    let Some(monitor) = monitor_at(monitors, center_x, center_y) else {
+        return (x, y);
+    };
+
+    let right = monitor.x + monitor.width as i32;
+    let bottom = monitor.y + monitor.height as i32;
+
+    if (monitor.x..right).contains(&center_x) && (monitor.y..bottom).contains(&center_y) {
+        return (x, y);
+    }
+
+    // chug it into top left if too big
+    let max_x = (right - width as i32).max(monitor.x);
+    let max_y = (bottom - height as i32).max(monitor.y);
+
+    (x.clamp(monitor.x, max_x), y.clamp(monitor.y, max_y))
+}
+
+pub fn centered(x: i32, y: i32, width: u32, height: u32, monitors: &[MonitorInfo]) -> Option<(i32, i32)> {
+    let monitor = monitor_at(monitors, x + width as i32 / 2, y + height as i32 / 2)?;
+
+    Some((
+        monitor.x + (monitor.width as i32 - width as i32) / 2,
+        monitor.y + (monitor.height as i32 - height as i32) / 2,
+    ))
 }
 
 pub(crate) const MIN_SIZE: i32 = 64;

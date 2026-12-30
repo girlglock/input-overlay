@@ -1087,4 +1087,8 @@ impl OverlayWindow for WaylandWindow {
     fn backend(&self) -> &'static str {
         "wayland"
     }
+
+    fn monitors(&self) -> Vec<MonitorInfo> {
+        self.state.monitor_infos()
+    }
 }

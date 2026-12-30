@@ -196,6 +196,10 @@ impl App {
     }
 
     //overlay-----------------------------------------------------------------------
+    pub fn center_overlay(&mut self) {
+        self.overlay.center();
+    }
+
     pub fn set_overlay_locked(&mut self, locked: bool) -> Result<(), String> {
         let cfg = {
             let mut cfg = self.config.lock().unwrap();

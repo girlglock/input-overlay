@@ -21,8 +21,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW,
 };
 
-use super::win32::{monitor_info, wide};
-use super::{rgba_to_bgra, OverlayWindow, WindowConfig, WindowEvent};
+use super::win32::{all_monitors, monitor_info, wide};
+use super::{rgba_to_bgra, MonitorInfo, OverlayWindow, WindowConfig, WindowEvent};
 
 const REFRESH_CHECK_EVERY: Duration = Duration::from_secs(5);
 
@@ -367,6 +367,10 @@ impl OverlayWindow for FramedWin32Window {
 
     fn backend(&self) -> &'static str {
         "win32 window"
+    }
+
+    fn monitors(&self) -> Vec<MonitorInfo> {
+        all_monitors()
     }
 }
 
