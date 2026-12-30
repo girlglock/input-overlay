@@ -2,7 +2,7 @@
 
 First of all thanks for wanting to contribute!
 
-analog keyboard support comes from [Soup](https://github.com/calamity-inc/Soup) (`soup/AnalogueKeyboard.cpp`), the library behind [AnalogSense](https://github.com/AnalogSense). so if you'd like to add or request a new device, please do so over on Soup instead of this repo.
+analog keyboard support comes from [Soup](https://github.com/calamity-inc/Soup) (`soup/AnalogueKeyboard.cpp`), the library behind [AnalogSense](https://github.com/AnalogSense). so if you'd like to add or request a new device, please do so over on Soup instead of this repo. the web configurator analog preview uses AnalogSense [JavaScript SDK](https://github.com/AnalogSense/JavaScript-SDK)
 
 This benefits all projects that use it rather than isolating the newly added device to this repo only :p
 

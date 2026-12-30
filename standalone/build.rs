@@ -142,6 +142,12 @@ fn copy_dir(src: &Path, dst: &Path) {
 
     for entry in std::fs::read_dir(src).unwrap() {
         let entry = entry.unwrap();
+
+        //for analogsense js submodul
+        if entry.file_name() == ".git" {
+            continue;
+        }
+
         let dst_path = dst.join(entry.file_name());
 
         if entry.file_type().unwrap().is_dir() {

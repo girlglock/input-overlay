@@ -1,3 +1,6 @@
 [submodule "common/Soup"]
 	path = common/Soup
 	url = https://github.com/calamity-inc/Soup
+[submodule "web/scripts/libs/AnalogSense"]
+	path = web/scripts/libs/AnalogSense
+	url = https://github.com/AnalogSense/JavaScript-SDK

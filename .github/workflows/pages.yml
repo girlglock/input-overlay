@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: checkout code
         uses: actions/checkout@v7
+        with:
+          submodules: true
 
       - name: add CNAME
         run: cp CNAME web/CNAME
