@@ -1,6 +1,6 @@
 //guh
 import { KEY_CODES, MOUSE_CODES, COLOR_PICKERS, LOCAL_INSTANCE, StylePresets, LayoutPresets } from "../consts.js";
-import { STYLE_OVERRIDE_KEYS, SCROLL_TYPES, normalizePipeType } from "./keyLayoutParser.js";
+import { STYLE_OVERRIDE_KEYS, SCROLL_TYPES, JOYSTICK_TYPES, normalizePipeType } from "./keyLayoutParser.js";
 import { LEGACY_TO_CURRENT } from "./settingsFieldMap.js";
 import { GamepadManager } from "./gamepadManager.js";
 
@@ -465,6 +465,8 @@ export class ConfiguratorMode {
             key_outline_width_pressed: "3", key_outline_width_idle: "2",
             analog_display_mode: "fill", analog_smoothing: false, analog_legend_fill_mode: "inverting", analog_force_disable: false,
             gamepad_deadzone: "3",
+            gamepad_invert_x: false,
+            gamepad_invert_y: false,
             gamepad_no_cef: true,
             mouse_trail_sensitivity: "100",
             mouse_trail_fade_duration: "600",
@@ -518,6 +520,8 @@ export class ConfiguratorMode {
             analog_legend_fill_mode: val("analog_legend_fill_mode") || "inverting",
             analog_force_disable: chk("analog_force_disable"),
             gamepad_deadzone: val("gamepad_deadzone") || "3",
+            gamepad_invert_x: chk("gamepad_invert_x"),
+            gamepad_invert_y: chk("gamepad_invert_y"),
             gamepad_no_cef: chk("gamepad_no_cef"),
             mouse_trail_sensitivity: val("mouse_trail_sensitivity") || "100",
             mouse_trail_fade_duration: val("mouse_trail_fade_duration") !== "" ? val("mouse_trail_fade_duration") : "600",
@@ -649,6 +653,8 @@ export class ConfiguratorMode {
         applyValue("analog_legend_fill_mode", settings.analog_legend_fill_mode);
         applyValue("analog_force_disable", settings.analog_force_disable);
         applyValue("gamepad_deadzone", settings.gamepad_deadzone ?? "3");
+        applyValue("gamepad_invert_x", settings.gamepad_invert_x ?? false);
+        applyValue("gamepad_invert_y", settings.gamepad_invert_y ?? false);
         applyValue("gamepad_no_cef", settings.gamepad_no_cef ?? false);
         applyValue("mouse_trail_sensitivity", settings.mouse_trail_sensitivity ?? "100");
         applyValue("mouse_trail_fade_duration", settings.mouse_trail_fade_duration ?? "600");
@@ -2532,7 +2538,88 @@ export class ConfiguratorMode {
                 return makeSettingRow(labelText, wrap, "kl-tree-attr--color");
             };
 
-            const makeSliderOverrideRow = (labelText, styleKey, { min, max, step, format = (v) => `${v}px` }) => {
+            // unset stuff falls back to default
+            const styleAccess = (styleKey) => ({
+                get: () => def.style?.[styleKey],
+
+                set: (value) => {
+                    def.style = def.style || {};
+                    def.style[styleKey] = value;
+                },
+
+                clear: () => {
+                    if (!def.style) return;
+
+                    delete def.style[styleKey];
+
+                    if (!Object.keys(def.style).length) delete def.style;
+                },
+
+                globalValue: () => document.getElementById(styleKey)?.value,
+            });
+
+            const fieldAccess = (field, globalValue) => ({
+                get: () => def[field],
+                set: (value) => { def[field] = value; },
+                clear: () => { delete def[field]; },
+                globalValue,
+            });
+
+            const makeOverrideReset = () => {
+                const reset = document.createElement("button");
+
+                reset.type = "button";
+                reset.className = "kl-tree-override-reset";
+                reset.textContent = "×";
+                reset.title = "reset to the global value";
+
+                return reset;
+            };
+
+            const makeCheckboxOverrideRow = (labelText, access) => {
+                const inp = document.createElement("input");
+                const reset = makeOverrideReset();
+
+                inp.type = "checkbox";
+
+                const refresh = () => {
+                    const overridden = access.get() != null;
+
+                    inp.checked = overridden ? !!access.get() : !!access.globalValue();
+                    reset.style.visibility = overridden ? "visible" : "hidden";
+                };
+
+                refresh();
+
+                inp.addEventListener("change", () => {
+                    access.set(inp.checked);
+                    refresh();
+                    this._commitKeyLayoutDefs();
+                });
+
+                reset.addEventListener("click", () => {
+                    access.clear();
+                    refresh();
+                    this._commitKeyLayoutDefs();
+                });
+
+                const li = document.createElement("li");
+                const label = document.createElement("label");
+                const box = document.createElement("span");
+                const text = document.createElement("span");
+
+                li.className = "kl-tree-attr kl-tree-attr--check kl-tree-attr--check-override";
+                label.className = "cfg-checkbox";
+                box.className = "cfg-checkbox-box";
+                text.className = "cfg-checkbox-label";
+                text.textContent = labelText;
+                label.append(inp, box, text);
+                li.append(label, reset);
+
+                return li;
+            };
+
+            const makeSliderOverrideRow = (labelText, access, { min, max, step, format = (v) => `${v}px` }) => {
                 const wrap = document.createElement("div");
                 wrap.className = "kl-tree-slider-wrap";
 
@@ -2547,15 +2634,12 @@ export class ConfiguratorMode {
                 const val = document.createElement("span");
                 val.className = "kl-tree-attr-rangeval";
 
-                const reset = document.createElement("button");
-                reset.type = "button";
-                reset.className = "kl-tree-override-reset";
-                reset.textContent = "×";
-                reset.title = "reset to the global value";
+                const reset = makeOverrideReset();
 
                 const refresh = () => {
-                    const overridden = def.style?.[styleKey] != null;
-                    const v = overridden ? def.style[styleKey] : (document.getElementById(styleKey)?.value ?? String(min));
+                    const overridden = access.get() != null;
+                    const v = overridden ? access.get() : (access.globalValue() ?? String(min));
+
                     range.value = String(v);
                     val.textContent = format(parseFloat(v));
                     reset.style.visibility = overridden ? "visible" : "hidden";
@@ -2568,16 +2652,13 @@ export class ConfiguratorMode {
                 });
                 
                 range.addEventListener("change", () => {
-                    def.style = def.style || {};
-                    def.style[styleKey] = parseFloat(range.value);
+                    access.set(parseFloat(range.value));
                     refresh();
                     this._commitKeyLayoutDefs();
                 });
-                
+
                 reset.addEventListener("click", () => {
-                    if (!def.style) return;
-                    delete def.style[styleKey];
-                    if (!Object.keys(def.style).length) delete def.style;
+                    access.clear();
                     refresh();
                     this._commitKeyLayoutDefs();
                 });
@@ -2640,6 +2721,19 @@ export class ConfiguratorMode {
                 attrList.appendChild(makeAttrRow("perfect gap (ms)", () => def.perfectGapMs ?? 0, (v) => { def.perfectGapMs = Math.max(0, parseFloat(v) || 0); }, "number"));
             }
 
+            if (JOYSTICK_TYPES.has(def.type)) {
+                const globalChecked = (id) => () => document.getElementById(id)?.checked ?? false;
+
+                attrList.appendChild(makeCheckboxOverrideRow("invert x axis", fieldAccess("invertX", globalChecked("gamepad_invert_x"))));
+                attrList.appendChild(makeCheckboxOverrideRow("invert y axis", fieldAccess("invertY", globalChecked("gamepad_invert_y"))));
+
+                attrList.appendChild(makeSliderOverrideRow(
+                    "deadzone",
+                    fieldAccess("deadzone", () => document.getElementById("gamepad_deadzone")?.value),
+                    { min: 0, max: 50, step: 1, format: (value) => `${value}%` },
+                ));
+            }
+
             const groupsList = document.createElement("ul");
             
             groupsList.className = "kl-tree-groups";
@@ -2690,7 +2784,7 @@ export class ConfiguratorMode {
                 for (const styleKey of STYLE_OVERRIDE_KEYS) {
                     if (!(styleKey in STYLE_LABELS)) continue; //e.g. input_history has no "pressed" state or label text
                     if (styleKey in SLIDER_RANGES) {
-                        overridesList.appendChild(makeSliderOverrideRow(STYLE_LABELS[styleKey], styleKey, SLIDER_RANGES[styleKey]));
+                        overridesList.appendChild(makeSliderOverrideRow(STYLE_LABELS[styleKey], styleAccess(styleKey), SLIDER_RANGES[styleKey]));
                     } else {
                         overridesList.appendChild(makeColorOverrideRow(STYLE_LABELS[styleKey], styleKey));
                     }

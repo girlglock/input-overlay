@@ -45,6 +45,8 @@ pub struct OverlaySettings {
     pub analog_legend_fill_mode: String,
     pub analog_force_disable: bool,
     pub gamepad_deadzone: f64,
+    pub gamepad_invert_x: bool,
+    pub gamepad_invert_y: bool,
 }
 
 #[allow(dead_code)]
@@ -83,6 +85,10 @@ pub struct LayoutElementDef {
     pub reverse_direction: bool,
     pub perfect_gap_ms: f64,
     pub style_override: Option<StyleOverride>,
+
+    pub invert_x: Option<bool>,
+    pub invert_y: Option<bool>,
+    pub deadzone: Option<f64>,
 }
 
 pub struct DecodedLink {
@@ -232,6 +238,8 @@ const SETTING_KEYS: &[&str] = &[
     "analog_legend_fill_mode",
     "analog_force_disable",
     "gamepad_deadzone",
+    "gamepad_invert_x",
+    "gamepad_invert_y",
 ];
 
 const IGNORED_KEYS: &[&str] = &[
@@ -619,6 +627,9 @@ pub fn parse_element_object(obj: &serde_json::Map<String, Value>) -> Option<Layo
         keys,
         move_to_top,
         style_override,
+        invert_x: obj.get("invertX").and_then(Value::as_bool),
+        invert_y: obj.get("invertY").and_then(Value::as_bool),
+        deadzone: value_to_f64_opt(obj.get("deadzone")),
         ..Default::default()
     })
 }
@@ -704,5 +715,7 @@ pub fn parse_overlay_settings(params: &HashMap<String, String>) -> OverlaySettin
         analog_legend_fill_mode: get_str(params, "analog_legend_fill_mode", "fading"),
         analog_force_disable: get_bool(params, "analog_force_disable"),
         gamepad_deadzone: get_f64(params, "gamepad_deadzone", 3.0),
+        gamepad_invert_x: get_bool(params, "gamepad_invert_x"),
+        gamepad_invert_y: get_bool(params, "gamepad_invert_y"),
     }
 }

@@ -2652,6 +2652,12 @@ li {
     line-height: 14px;
 }
 
+.kl-tree-attr--check-override {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
 .kl-tree-attr-input {
     flex: 1;
     min-width: 0;

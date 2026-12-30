@@ -89,6 +89,12 @@ export class UrlManager {
         if (settings.gamepad_no_cef === true || settings.gamepad_no_cef === "true" || settings.gamepad_no_cef === "1") {
             params.push("gamepad_no_cef=1");
         }
+        if (settings.gamepad_invert_x === true || settings.gamepad_invert_x === "true" || settings.gamepad_invert_x === "1") {
+            params.push("gamepad_invert_x=1");
+        }
+        if (settings.gamepad_invert_y === true || settings.gamepad_invert_y === "true" || settings.gamepad_invert_y === "1") {
+            params.push("gamepad_invert_y=1");
+        }
         if (settings.key_outline_width_pressed && settings.key_outline_width_pressed !== "2") addParam("key_outline_width_pressed", settings.key_outline_width_pressed);
         if (settings.key_outline_width_idle && settings.key_outline_width_idle !== "2") addParam("key_outline_width_idle", settings.key_outline_width_idle);
 
@@ -188,6 +194,8 @@ export class UrlManager {
             analog_force_disable: get("analog_force_disable") === "1",
             gamepad_deadzone: get("gamepad_deadzone") || "3",
             gamepad_no_cef: get("gamepad_no_cef") === "1",
+            gamepad_invert_x: get("gamepad_invert_x") === "1",
+            gamepad_invert_y: get("gamepad_invert_y") === "1",
             wsauth: get("wsauth") || "",
             keyLayout: get("keyLayout") || keyLayoutFallback?.get("keyLayout") || null,
             customLayoutRow1: get("customLayoutRow1") || null,

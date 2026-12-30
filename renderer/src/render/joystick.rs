@@ -4,6 +4,50 @@ use tiny_skia::{
 };
 
 use super::key_element::{lerp, lerp_color, KeyStyle};
+use crate::overlay_link::{LayoutElementDef, OverlaySettings};
+
+pub struct JoystickElement {
+    pub stick: usize,
+    invert_x: bool,
+    invert_y: bool,
+    deadzone: f32,
+    pub shown: (f32, f32),
+}
+
+impl JoystickElement {
+    pub fn new(stick: usize, def: &LayoutElementDef, settings: &OverlaySettings) -> Self {
+        let global_deadzone = Some((settings.gamepad_deadzone / 100.0) as f32)
+            .filter(|deadzone| *deadzone > 0.0)
+            .unwrap_or(0.03);
+
+        JoystickElement {
+            stick,
+            invert_x: def.invert_x.unwrap_or(settings.gamepad_invert_x),
+            invert_y: def.invert_y.unwrap_or(settings.gamepad_invert_y),
+            deadzone: def.deadzone.map_or(global_deadzone, |percent| (percent / 100.0) as f32),
+            shown: (0.0, 0.0),
+        }
+    }
+
+    pub fn update(&mut self, raw: (f32, f32)) -> bool {
+        let axis = |value: f32, invert: bool| {
+            let value = if value.abs() < self.deadzone { 0.0 } else { value };
+
+            if invert {
+                -value
+            } else {
+                value
+            }
+        };
+
+        let shown = (axis(raw.0, self.invert_x), axis(raw.1, self.invert_y));
+        let moved = shown != self.shown;
+
+        self.shown = shown;
+
+        moved
+    }
+}
 
 //overlayVisualiser.js _drawJoystick
 pub fn draw_joystick(pixmap: &mut Pixmap, rect: &Rect, style: &KeyStyle, x: f32, y: f32) {

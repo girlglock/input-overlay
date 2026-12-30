@@ -35,6 +35,7 @@ use color::parse_hex_color;
 use history::HistoryState;
 use io_ws_common::services::consts::{mouse_button_name, vk_to_key_name};
 use io_ws_common::input_event::InputEvent;
+use joystick::JoystickElement;
 use key_element::{draw_key_face, draw_key_glow, GlowCache, KeyStyle};
 use label_image::LabelImageCache;
 use mouse_pad::{MousePadConfig, MousePadState, PadMode};
@@ -146,7 +147,7 @@ pub struct Renderer {
     analog_display_mode: DisplayMode,
     analog_legend_mode: LegendMode,
     sticks: [(f32, f32); 2],
-    gamepad_deadzone: f32,
+    joysticks: Vec<JoystickElement>,
 }
 
 fn merge_style_override(base: &KeyStyle, style_override: Option<&StyleOverride>) -> KeyStyle {
@@ -262,6 +263,7 @@ impl Renderer {
         let mut mouse_pad = None;
         let mut histories = Vec::new();
         let mut scroll_displays = Vec::new();
+        let mut joysticks = Vec::new();
         let mut element_order = Vec::with_capacity(elements.len());
 
         for element in &elements {
@@ -298,8 +300,14 @@ impl Renderer {
                     ElementKind::History(idx)
                 }
 
-                "gp_joystick_ls" => ElementKind::Joystick(0),
-                "gp_joystick_rs" => ElementKind::Joystick(1),
+                "gp_joystick_ls" | "gp_joystick_rs" => {
+                    let stick = if base_type == "gp_joystick_ls" { 0 } else { 1 };
+                    let idx = joysticks.len();
+
+                    joysticks.push(JoystickElement::new(stick, &element.def, settings));
+
+                    ElementKind::Joystick(idx)
+                }
 
                 "scroller" => {
                     let idx = scroll_displays.len();
@@ -422,11 +430,7 @@ impl Renderer {
             analog_legend_mode: LegendMode::parse(&settings.analog_legend_fill_mode),
             label_images,
             sticks: [(0.0, 0.0); 2],
-
-            //overlayVisualiser.js: parseFloat(gamepad_deadzone) / 100 || 0.03
-            gamepad_deadzone: Some((settings.gamepad_deadzone / 100.0) as f32)
-                .filter(|deadzone| *deadzone > 0.0)
-                .unwrap_or(0.03),
+            joysticks,
         }
     }
 
@@ -512,20 +516,28 @@ impl Renderer {
             }
 
             InputEvent::GamepadAxis { axis, value, .. } => {
-                let Some(stick) = self.sticks.get_mut((*axis / 2) as usize) else {
+                let index = (*axis / 2) as usize;
+
+                let Some(stick) = self.sticks.get_mut(index) else {
                     return false;
                 };
-                
-                let value = if value.abs() < self.gamepad_deadzone { 0.0 } else { *value };
+
                 let slot = if *axis % 2 == 0 { &mut stick.0 } else { &mut stick.1 };
-                
-                if *slot == value {
+
+                if *slot == *value {
                     return false;
                 }
-                
-                *slot = value;
 
-                true
+                *slot = *value;
+
+                let raw = *stick;
+                let mut moved = false;
+
+                for joystick in self.joysticks.iter_mut().filter(|joystick| joystick.stick == index) {
+                    moved |= joystick.update(raw);
+                }
+
+                moved
             }
         }
     }
@@ -691,10 +703,10 @@ impl Renderer {
             match self.element_order[i] {
                 ElementKind::Skip => {}
                 
-                ElementKind::Joystick(stick) => {
+                ElementKind::Joystick(idx) => {
                     let started = Instant::now();
                     let rect = fit_rect(&element.rect, scale, offset_x, offset_y);
-                    let (x, y) = self.sticks[stick];
+                    let (x, y) = self.joysticks[idx].shown;
 
                     joystick::draw_joystick(pixmap, &rect, &styles[i], x, y);
                     keys_time += started.elapsed();

@@ -237,6 +237,8 @@ export class OverlayVisualiser {
         this.analogDisplayMode = opts.analog_display_mode || "fill";
         this.analogSmoothing = opts.analog_smoothing === true || opts.analog_smoothing === "true" || opts.analog_smoothing === "1";
         this.gamepadDeadzone = parseFloat(opts.gamepad_deadzone) / 100 || 0.03;
+        this.gamepadInvertX = opts.gamepad_invert_x === true || opts.gamepad_invert_x === "true" || opts.gamepad_invert_x === "1";
+        this.gamepadInvertY = opts.gamepad_invert_y === true || opts.gamepad_invert_y === "true" || opts.gamepad_invert_y === "1";
 
         this.MOUSEPAD_TRAIL_MS = opts.mouse_trail_fade_duration != null ? parseInt(opts.mouse_trail_fade_duration) : 600;
         this.MOUSEPAD_SENSITIVITY = (parseInt(opts.mouse_trail_sensitivity) || 100) / 100;
@@ -772,6 +774,9 @@ export class OverlayVisualiser {
             posX: 0.5, posY: 0.5,
             W: widthPx, H: heightPx,
             rafId: null,
+            invertX: item.invertX ?? this.gamepadInvertX,
+            invertY: item.invertY ?? this.gamepadInvertY,
+            deadzone: item.deadzone != null ? item.deadzone / 100 : this.gamepadDeadzone,
         };
         this._joystickRafLoops[stickId] = this._joystickRafLoop.bind(this, stickId);
 
@@ -1708,8 +1713,21 @@ export class OverlayVisualiser {
     handleJoystickMove(stickId, axisX, axisY) {
         const state = this._joystickCanvases[stickId];
         if (!state) return;
-        state.posX = (axisX + 1) / 2;
-        state.posY = (axisY + 1) / 2;
+
+        const resolve = (value, invert) => {
+            if (Math.abs(value) < state.deadzone) return 0;
+
+            return invert ? -value : value;
+        };
+
+        const posX = (resolve(axisX, state.invertX) + 1) / 2;
+        const posY = (resolve(axisY, state.invertY) + 1) / 2;
+
+        //for smol jitter
+        if (posX === state.posX && posY === state.posY) return;
+
+        state.posX = posX;
+        state.posY = posY;
         if (!state.rafId) state.rafId = requestAnimationFrame(this._joystickRafLoops[stickId]);
     }
 

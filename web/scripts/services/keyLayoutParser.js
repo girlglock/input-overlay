@@ -19,6 +19,7 @@ export const STYLE_OVERRIDE_KEYS = [
 ];
 
 export const SCROLL_TYPES = new Set(["scroller", "scroll_updown", "scroll_up", "scroll_down"]);
+export const JOYSTICK_TYPES = new Set(["gp_joystick_ls", "gp_joystick_rs"]);
 
 export function normalizePipeType(type) {
     if (!type.includes("|")) return type;
@@ -107,6 +108,15 @@ export class KeyLayoutParser {
         if (type.includes("|")) def.keys = type.split("|");
         if (obj.moveToTop) def.moveToTop = true;
 
+        if (JOYSTICK_TYPES.has(type)) {
+            if (typeof obj.invertX === "boolean") def.invertX = obj.invertX;
+            if (typeof obj.invertY === "boolean") def.invertY = obj.invertY;
+
+            const deadzone = parseFloat(obj.deadzone);
+
+            if (!isNaN(deadzone)) def.deadzone = deadzone;
+        }
+
         if (obj.style && typeof obj.style === "object" && !Array.isArray(obj.style)) {
             const style = {};
             for (const key of STYLE_OVERRIDE_KEYS) {
@@ -146,6 +156,12 @@ export class KeyLayoutParser {
         }
 
         if (def.moveToTop) result.moveToTop = true;
+
+        if (JOYSTICK_TYPES.has(def.type)) {
+            if (def.invertX != null) result.invertX = !!def.invertX;
+            if (def.invertY != null) result.invertY = !!def.invertY;
+            if (def.deadzone != null) result.deadzone = def.deadzone;
+        }
 
         if (def.style && typeof def.style === "object") {
             const style = {};
