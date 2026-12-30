@@ -114,6 +114,9 @@ button.key-tag:hover { color: #ff9b00; }
 #modal-discard-btn { color: #ff9b00; }
 .muted-note { color: #bebebe; margin: 0 0 6dp; }
 .analog-notes { margin: 6dp 0 8dp; }
+.analog-note { display: flex; align-items: baseline; margin: 0 0 4dp; }
+.analog-note-mark { flex-shrink: 0; width: 14dp; }
+.analog-note-text { flex: 1; }
 
 .update-popup-content { padding: 8dp 12dp; gap: 8dp; }
 .update-header { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }

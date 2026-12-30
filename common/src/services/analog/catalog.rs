@@ -59,12 +59,23 @@ pub struct AnalogChoice {
     pub label: String,
 }
 
+fn label(keyboard: &AnalogKeyboard) -> String {
+    let mut label = keyboard.name.to_string();
+
+    for note in keyboard.notes.chars() {
+        label.push(' ');
+        label.push(note);
+    }
+
+    label
+}
+
 pub fn analog_choices() -> Vec<AnalogChoice> {
     ANALOG_KEYBOARDS
         .iter()
         .map(|keyboard| AnalogChoice {
             id: keyboard.id,
-            label: format!("{}{}", keyboard.name, keyboard.notes),
+            label: label(keyboard),
         })
         .collect()
 }

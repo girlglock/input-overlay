@@ -11,6 +11,7 @@ use crate::obs_helpers::{group, info, list, list_item, list_item_str, read_str};
 
 const SOURCE_ID: &std::ffi::CStr = c"input-overlay-gg-settings";
 const WINDOW_NAME: &std::ffi::CStr = c"Input Overlay Settings (GG)";
+const NBSP: &str = "&nbsp;";
 
 struct PluginConfigState {
     config: Arc<Mutex<Config>>,
@@ -172,12 +173,11 @@ unsafe extern "C" fn source_get_properties(_data: *mut c_void) -> *mut ObsProper
             list_item_str(api, ak, &choice.label, choice.id);
         }
 
-        info(
-            api,
-            g2,
-            b"analogsense_note\0",
-            "ᴿ Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.<br>ᴾ The official firmware only supports polling, which can lead to lag and missed inputs.<br>ᶠ <a href=\"https://analogsense.org/firmware/\">Custom firmware with full analog report functionality is available.</a><br><br>Analog support comes from <a href=\"https://github.com/calamity-inc/Soup\">Soup</a>, the library behind AnalogSense. Amazing project, please show them some love and PR new keyboards if you can!\0".as_bytes(),
+        let analog_note = format!(
+            "ᴿ{NBSP} Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.<br>ᴾ{NBSP} The official firmware only supports polling, which can lead to lag and missed inputs.<br>ᶠ{NBSP} <a href=\"https://analogsense.org/firmware/\">Custom firmware with full analog report functionality is available.</a><br><br>Analog support comes from <a href=\"https://github.com/calamity-inc/Soup\">Soup</a>, the library behind AnalogSense. Amazing project, please show them some love and PR new keyboards if you can!\0"
         );
+
+        info(api, g2, b"analogsense_note\0", analog_note.as_bytes());
 
         let gp = list(api, g2, b"gamepad_device\0", b"Gamepad\0");
         

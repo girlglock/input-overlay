@@ -238,11 +238,20 @@
 								<option value="">Disabled</option>
 							</select>
 						</div>
-						<p class="muted-note analog-notes">
-							ᴿ Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.<br/>
-							ᴾ The official firmware only supports polling, which can lead to lag and missed inputs.<br/>
-							ᶠ <a class="accent-link" id="link-analogsense-firmware">Custom firmware with full analog report functionality is available.</a>
-						</p>
+						<div class="analog-notes">
+							<div class="muted-note analog-note">
+								<span class="analog-note-mark">ᴿ</span>
+								<span class="analog-note-text">Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.</span>
+							</div>
+							<div class="muted-note analog-note">
+								<span class="analog-note-mark">ᴾ</span>
+								<span class="analog-note-text">The official firmware only supports polling, which can lead to lag and missed inputs.</span>
+							</div>
+							<div class="muted-note analog-note">
+								<span class="analog-note-mark">ᶠ</span>
+								<span class="analog-note-text"><a class="accent-link" id="link-analogsense-firmware">Custom firmware with full analog report functionality is available.</a></span>
+							</div>
+						</div>
 						<p class="muted-note">
 							Analog support comes from <a class="accent-link" id="link-analogsense">Soup</a>. Together with AnalogSense it provides a pretty large range of supported boards, show them some love and PR new boards if you can!<br/>
 						</p>
