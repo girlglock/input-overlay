@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      background: #111;
+      color: #eee;
+      font: 13px/1.4 monospace;
+      padding: 12px;
+    }
+  </style>
+</head>
+
+<body>
+  <button id="import">import presets</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+  <div id="status"></div>
+  <script>
+    const STYLES_KEY = "overlay_saved_styles";
+    const LAYOUTS_KEY = "overlay_saved_layouts";
+
+    const fileInput = document.getElementById("file");
+    const status = document.getElementById("status");
+
+    function load(key) {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) ?? "[]");
+
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function merge(key, imported) {
+      const presets = imported.filter(preset => preset && typeof preset.name === "string");
+      const names = new Set(presets.map(preset => preset.name));
+      const kept = load(key).filter(preset => !names.has(preset?.name));
+
+      localStorage.setItem(key, JSON.stringify([...kept, ...presets]));
+
+      return presets.length;
+    }
+
+    document.getElementById("import").addEventListener("click", () => fileInput.click());
+
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files[0];
+
+      if (!file) return;
+
+      try {
+        const data = JSON.parse(await file.text());
+        const styles = merge(STYLES_KEY, Array.isArray(data.styles) ? data.styles : []);
+        const layouts = merge(LAYOUTS_KEY, Array.isArray(data.layouts) ? data.layouts : []);
+
+        status.textContent = `imported ${styles} styles and ${layouts} layouts`;
+      } catch (err) {
+        status.textContent = "import failed: " + err.message;
+      }
+
+      fileInput.value = "";
+    });
+  </script>
+</body>
+
+</html>

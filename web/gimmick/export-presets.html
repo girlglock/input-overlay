@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      background: #111;
+      color: #eee;
+      font: 13px/1.4 monospace;
+      padding: 12px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="status"></div>
+  <script>
+    const STYLES_KEY = "overlay_saved_styles";
+    const LAYOUTS_KEY = "overlay_saved_layouts";
+
+    function load(key) {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) ?? "[]");
+
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    }
+
+    const data = {
+      styles: load(STYLES_KEY),
+      layouts: load(LAYOUTS_KEY),
+    };
+
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+
+    link.href = URL.createObjectURL(blob);
+    link.download = "input-overlay-presets.json";
+    link.click();
+
+    document.getElementById("status").textContent =
+      `exported ${data.styles.length} styles and ${data.layouts.length} layouts`;
+  </script>
+</body>
+
+</html>
