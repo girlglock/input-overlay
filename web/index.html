@@ -13,6 +13,21 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@simonwep/pickr/dist/themes/classic.min.css"
         onerror="this.href='scripts/libs/pickr.min.css'" />
     <link rel="stylesheet" type="text/css" href="style.css">
+    <script>
+        window.applyTheme = function applyTheme() {
+            const saved = localStorage.getItem("io_cfg_theme");
+            const light = matchMedia("(prefers-color-scheme: light)").matches;
+
+            if (saved ? saved === "classic" : light) {
+                document.documentElement.dataset.theme = "classic";
+            } else {
+                delete document.documentElement.dataset.theme;
+            }
+        };
+
+        applyTheme();
+        matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
+    </script>
     <!--suppress JSDeprecatedSymbols -->
     <script>if (navigator.onLine) { document.write('<script src="https://cdn.counter.dev/script.js" data-id="8990aad5-58d6-440b-9322-f04502f4214f" data-utcoffset="1"><\/script>') }</script>
 </head>
@@ -74,6 +89,9 @@
                         style="width: 14px; height: 14px; margin-right: 1px; margin-top: 8px; filter: brightness(0) saturate(100%) invert(100%);"
                         alt="Github Repository">
                 </a>
+                <button class="cfg-theme-toggle" id="themeToggle" type="button" title="light/dark mode">
+                    <svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.5" /><path d="M7 1a6 6 0 0 1 0 12z" fill="currentColor" /></svg>
+                </button>
             </div>
 
             <section class="cfg-panel">
@@ -720,6 +738,13 @@
             document.getElementById("fwCopyBtn").addEventListener("click", () =>
                 navigator.clipboard.writeText(document.getElementById("fwCmdPre").textContent)
             );
+
+            document.getElementById("themeToggle").addEventListener("click", () => {
+                const classic = document.documentElement.dataset.theme === "classic";
+
+                localStorage.setItem("io_cfg_theme", classic ? "2013" : "classic");
+                window.applyTheme();
+            });
 
 
         });
