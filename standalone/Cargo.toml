@@ -10,9 +10,6 @@ edition = "2021"
 name = "input-overlay-ws"
 path = "src/main.rs"
 
-[build-dependencies]
-cmake = "0.1"
-
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
@@ -39,6 +36,7 @@ time = "=0.3.36"
 image = { version = "0.25", default-features = false, features = ["png"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 if-addrs = "0.15"
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "crisp", "tokio", "image-without-codecs", "x11", "wayland"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.14", features = ["shape", "randr"] }

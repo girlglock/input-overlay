@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 pub const CONFIGURATOR_URL: &str = "https://overlay.girlglock.com";
 
 pub fn open_url(url: &str) {
@@ -82,144 +80,142 @@ pub fn is_admin() -> bool {
     }
 }
 
-pub fn system_font(family: &str, bold: bool) -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+//for whitelist
+pub fn key_name(code: iced::keyboard::key::Code) -> Option<&'static str> {
+    use iced::keyboard::key::Code;
 
-        let file = match (family, bold) {
-            ("Arial", false) => "arial.ttf",
-            ("Arial", true) => "arialbd.ttf",
-            _ => return None,
-        };
-
-        let path = PathBuf::from(windir).join("Fonts").join(file);
-
-        path.is_file().then_some(path)
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        let pattern = if bold { format!("{family}:bold") } else { family.to_string() };
-
-        let out = std::process::Command::new("fc-match")
-            .args(["-f", "%{file}", &pattern])
-            .output()
-            .ok()?;
-
-        let path = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-
-        path.is_file().then_some(path)
-    }
-}
-
-pub fn key_name(glfw_key: i32) -> Option<&'static str> {
-    Some(match glfw_key {
-        32 => "key_space",
-        39 => "key_apostrophe",
-        44 => "key_comma",
-        45 => "key_minus",
-        46 => "key_period",
-        47 => "key_slash",
-        48 => "key_0",
-        49 => "key_1",
-        50 => "key_2",
-        51 => "key_3",
-        52 => "key_4",
-        53 => "key_5",
-        54 => "key_6",
-        55 => "key_7",
-        56 => "key_8",
-        57 => "key_9",
-        59 => "key_semicolon",
-        61 => "key_equals",
-        65 => "key_a",
-        66 => "key_b",
-        67 => "key_c",
-        68 => "key_d",
-        69 => "key_e",
-        70 => "key_f",
-        71 => "key_g",
-        72 => "key_h",
-        73 => "key_i",
-        74 => "key_j",
-        75 => "key_k",
-        76 => "key_l",
-        77 => "key_m",
-        78 => "key_n",
-        79 => "key_o",
-        80 => "key_p",
-        81 => "key_q",
-        82 => "key_r",
-        83 => "key_s",
-        84 => "key_t",
-        85 => "key_u",
-        86 => "key_v",
-        87 => "key_w",
-        88 => "key_x",
-        89 => "key_y",
-        90 => "key_z",
-        91 => "key_openbracket",
-        92 => "key_backslash",
-        93 => "key_closebracket",
-        96 => "key_grave",
-        161 | 162 => "key_iso_backslash",
-        256 => "key_escape",
-        257 => "key_enter",
-        258 => "key_tab",
-        259 => "key_backspace",
-        260 => "key_insert",
-        261 => "key_delete",
-        262 => "key_rightarrow",
-        263 => "key_leftarrow",
-        264 => "key_downarrow",
-        265 => "key_uparrow",
-        266 => "key_pageup",
-        267 => "key_pagedown",
-        268 => "key_home",
-        269 => "key_end",
-        280 => "key_capslock",
-        281 => "key_scrolllock",
-        282 => "key_numlock",
-        283 => "key_printscreen",
-        284 => "key_pause",
-        k @ 290..=313 => FKEYS[(k - 290) as usize],
-        k @ 320..=329 => NUMPAD[(k - 320) as usize],
-        330 => "key_numpad_decimal",
-        331 => "key_numpad_divide",
-        332 => "key_numpad_multiply",
-        333 => "key_numpad_subtract",
-        334 => "key_numpad_add",
-        335 => "key_numpad_enter",
-        340 => "key_leftshift",
-        341 => "key_leftctrl",
-        342 => "key_leftalt",
-        343 => "key_leftwin",
-        344 => "key_rightshift",
-        345 => "key_rightctrl",
-        346 => "key_rightalt",
-        347 => "key_rightwin",
-        348 => "key_menu",
+    Some(match code {
+        Code::Escape => "key_escape",
+        Code::Digit1 => "key_1",
+        Code::Digit2 => "key_2",
+        Code::Digit3 => "key_3",
+        Code::Digit4 => "key_4",
+        Code::Digit5 => "key_5",
+        Code::Digit6 => "key_6",
+        Code::Digit7 => "key_7",
+        Code::Digit8 => "key_8",
+        Code::Digit9 => "key_9",
+        Code::Digit0 => "key_0",
+        Code::Minus => "key_minus",
+        Code::Equal => "key_equals",
+        Code::Backspace => "key_backspace",
+        Code::Tab => "key_tab",
+        Code::KeyQ => "key_q",
+        Code::KeyW => "key_w",
+        Code::KeyE => "key_e",
+        Code::KeyR => "key_r",
+        Code::KeyT => "key_t",
+        Code::KeyY => "key_y",
+        Code::KeyU => "key_u",
+        Code::KeyI => "key_i",
+        Code::KeyO => "key_o",
+        Code::KeyP => "key_p",
+        Code::BracketLeft => "key_openbracket",
+        Code::BracketRight => "key_closebracket",
+        Code::Backslash => "key_backslash",
+        Code::CapsLock => "key_capslock",
+        Code::KeyA => "key_a",
+        Code::KeyS => "key_s",
+        Code::KeyD => "key_d",
+        Code::KeyF => "key_f",
+        Code::KeyG => "key_g",
+        Code::KeyH => "key_h",
+        Code::KeyJ => "key_j",
+        Code::KeyK => "key_k",
+        Code::KeyL => "key_l",
+        Code::Semicolon => "key_semicolon",
+        Code::Quote => "key_apostrophe",
+        Code::Enter => "key_enter",
+        Code::ShiftLeft => "key_leftshift",
+        Code::KeyZ => "key_z",
+        Code::KeyX => "key_x",
+        Code::KeyC => "key_c",
+        Code::KeyV => "key_v",
+        Code::KeyB => "key_b",
+        Code::KeyN => "key_n",
+        Code::KeyM => "key_m",
+        Code::Comma => "key_comma",
+        Code::Period => "key_period",
+        Code::Slash => "key_slash",
+        Code::ShiftRight => "key_rightshift",
+        Code::ControlLeft => "key_leftctrl",
+        Code::SuperLeft => "key_leftwin",
+        Code::AltLeft => "key_leftalt",
+        Code::Space => "key_space",
+        Code::AltRight => "key_rightalt",
+        Code::SuperRight => "key_rightwin",
+        Code::ContextMenu => "key_menu",
+        Code::ControlRight => "key_rightctrl",
+        Code::ArrowLeft => "key_leftarrow",
+        Code::ArrowUp => "key_uparrow",
+        Code::ArrowRight => "key_rightarrow",
+        Code::ArrowDown => "key_downarrow",
+        Code::Insert => "key_insert",
+        Code::Delete => "key_delete",
+        Code::Home => "key_home",
+        Code::End => "key_end",
+        Code::PageUp => "key_pageup",
+        Code::PageDown => "key_pagedown",
+        Code::PrintScreen => "key_printscreen",
+        Code::ScrollLock => "key_scrolllock",
+        Code::Pause => "key_pause",
+        Code::NumLock => "key_numlock",
+        Code::NumpadDivide => "key_numpad_divide",
+        Code::NumpadMultiply => "key_numpad_multiply",
+        Code::NumpadSubtract => "key_numpad_subtract",
+        Code::NumpadAdd => "key_numpad_add",
+        Code::NumpadEnter => "key_numpad_enter",
+        Code::NumpadDecimal => "key_numpad_decimal",
+        Code::Numpad0 => "key_numpad_0",
+        Code::Numpad1 => "key_numpad_1",
+        Code::Numpad2 => "key_numpad_2",
+        Code::Numpad3 => "key_numpad_3",
+        Code::Numpad4 => "key_numpad_4",
+        Code::Numpad5 => "key_numpad_5",
+        Code::Numpad6 => "key_numpad_6",
+        Code::Numpad7 => "key_numpad_7",
+        Code::Numpad8 => "key_numpad_8",
+        Code::Numpad9 => "key_numpad_9",
+        Code::Backquote => "key_grave",
+        Code::IntlBackslash => "key_iso_backslash",
+        Code::Fn => "key_fn",
+        Code::F1 => "key_f1",
+        Code::F2 => "key_f2",
+        Code::F3 => "key_f3",
+        Code::F4 => "key_f4",
+        Code::F5 => "key_f5",
+        Code::F6 => "key_f6",
+        Code::F7 => "key_f7",
+        Code::F8 => "key_f8",
+        Code::F9 => "key_f9",
+        Code::F10 => "key_f10",
+        Code::F11 => "key_f11",
+        Code::F12 => "key_f12",
+        Code::F13 => "key_f13",
+        Code::F14 => "key_f14",
+        Code::F15 => "key_f15",
+        Code::F16 => "key_f16",
+        Code::F17 => "key_f17",
+        Code::F18 => "key_f18",
+        Code::F19 => "key_f19",
+        Code::F20 => "key_f20",
+        Code::F21 => "key_f21",
+        Code::F22 => "key_f22",
+        Code::F23 => "key_f23",
+        Code::F24 => "key_f24",
         _ => return None,
     })
 }
 
-const FKEYS: [&str; 24] = [
-    "key_f1", "key_f2", "key_f3", "key_f4", "key_f5", "key_f6", "key_f7", "key_f8", "key_f9", "key_f10", "key_f11", "key_f12",
-    "key_f13", "key_f14", "key_f15", "key_f16", "key_f17", "key_f18", "key_f19", "key_f20", "key_f21", "key_f22", "key_f23", "key_f24",
-];
-const NUMPAD: [&str; 10] = [
-    "key_numpad_0", "key_numpad_1", "key_numpad_2", "key_numpad_3", "key_numpad_4",
-    "key_numpad_5", "key_numpad_6", "key_numpad_7", "key_numpad_8", "key_numpad_9",
-];
+pub fn mouse_button_name(button: iced::mouse::Button) -> Option<&'static str> {
+    use iced::mouse::Button;
 
-pub fn mouse_button_name(button: i32) -> Option<&'static str> {
     Some(match button {
-        0 => "mouse_left",
-        1 => "mouse_right",
-        2 => "mouse_middle",
-        3 => "mouse_4",
-        4 => "mouse_5",
-        _ => return None,
+        Button::Left => "mouse_left",
+        Button::Right => "mouse_right",
+        Button::Middle => "mouse_middle",
+        Button::Back => "mouse_4",
+        Button::Forward => "mouse_5",
+        Button::Other(_) => return None,
     })
 }

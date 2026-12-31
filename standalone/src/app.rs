@@ -1,17 +1,20 @@
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender};
+use std::cell::RefCell;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use iced::keyboard::key;
+use iced::{event, keyboard, mouse, window, Element, Subscription, Task};
 use io_ws_common::input_event::InputEvent;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::watch;
 
 use crate::onscreen::{Overlay, OverlayEvent, OverlayStatus};
 use crate::services;
 use crate::services::config::Config;
 use crate::services::updater::UpdateInfo;
-use crate::ui;
-use crate::views::{PostUpdateView, SettingsView, UpdateView};
+use crate::system;
+use crate::views::{post_update, settings, update, PostUpdateView, SettingsView, UpdateView};
 use crate::ws_server::{self, ServerStatus, WsState};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -57,7 +60,7 @@ pub struct App {
     analog: Option<services::analog::AnalogThread>,
     http: Option<services::http_server::HttpServer>,
     pub update_info: Option<UpdateInfo>,
-    pub tx: Sender<AppMsg>,
+    pub tx: UnboundedSender<AppMsg>,
     overlay: Overlay,
     pub overlay_status: OverlayStatus,
     quit: bool,
@@ -283,7 +286,6 @@ impl App {
 
             if let Some(file) = picked {
                 let _ = tx.send(AppMsg::OverlayFilePicked(file.path().to_path_buf()));
-                ui::wake();
             }
         });
     }
@@ -323,8 +325,6 @@ impl App {
 
             let progress = move |percent: u32, status: &str| {
                 let _ = progress_tx.send(AppMsg::UpdateProgress { percent, status: status.to_string() });
-
-                ui::wake();
             };
 
             #[cfg(windows)]
@@ -340,8 +340,6 @@ impl App {
                 Ok(()) => AppMsg::UpdateApplied,
                 Err(e) => AppMsg::UpdateFailed(e),
             });
-
-            ui::wake();
         });
     }
 
@@ -461,118 +459,408 @@ fn init_logging(data_dir: &std::path::Path) -> tracing_appender::non_blocking::W
     guard
 }
 
-fn load_fonts() {
-    for (path, family, weight) in [
-        ("fonts/PerfectDOSVGA437Win.ttf", "Perfect DOS VGA 437 Win", 400),
-        ("fonts/ArialPixel.ttf", "ArialPixel", 400),
-    ] {
-        if !ui::load_font(path, family, weight, false) {
-            tracing::warn!("ui: failed to load font {path}");
+//msgs from tray
+static RECEIVER: Mutex<Option<UnboundedReceiver<AppMsg>>> = Mutex::new(None);
+
+fn app_messages() -> impl futures_util::Stream<Item = Message> {
+    let receiver = RECEIVER.lock().unwrap().take();
+
+    futures_util::stream::unfold(receiver, |receiver| async move {
+        let mut receiver = receiver?;
+        let msg = receiver.recv().await?;
+
+        Some((Message::App(msg), Some(receiver)))
+    })
+}
+
+//whitelist adder
+fn listen_input(event: iced::Event, status: event::Status, _window: window::Id) -> Option<Message> {
+    match event {
+        iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            physical_key: key::Physical::Code(code),
+            ..
+        }) => Some(Message::Listened(system::key_name(code))),
+
+        iced::Event::Mouse(mouse::Event::ButtonPressed(button)) if status == event::Status::Ignored => {
+            Some(Message::Listened(system::mouse_button_name(button)))
         }
+
+        iced::Event::Mouse(mouse::Event::WheelScrolled { .. }) => Some(Message::Listened(Some("mouse_wheel"))),
+        _ => None,
+    }
+}
+
+enum Message {
+    App(AppMsg),
+    Tick,
+    Opened,
+    CloseRequested(window::Id),
+    Listened(Option<&'static str>),
+    Settings(settings::Msg),
+    Update(update::Msg),
+    PostUpdate(post_update::Msg),
+}
+
+struct Main {
+    app: App,
+    notray: bool,
+    tray: Option<crate::tray::Tray>,
+    settings: Option<(window::Id, SettingsView)>,
+    update: Option<(window::Id, UpdateView)>,
+    post_update: Option<(window::Id, PostUpdateView)>,
+}
+
+impl Main {
+    fn open_settings(&mut self) -> Task<Message> {
+        if let Some((id, _)) = &self.settings {
+            return window::gain_focus(*id);
+        }
+
+        let (id, opened) = window::open(SettingsView::window());
+
+        self.settings = Some((id, SettingsView::new(&self.app, self.notray)));
+
+        opened.map(|_| Message::Opened)
     }
 
-    //for chars ArialPixel dosent have
-    for (bold, weight) in [(false, 400), (true, 700)] {
-        match crate::system::system_font("Arial", bold) {
-            Some(path) => {
-                ui::load_font(&path.to_string_lossy(), "Arial", weight, !bold);
+    fn open_update(&mut self, info: &UpdateInfo) -> Task<Message> {
+        if self.update.is_some() {
+            return Task::none();
+        }
+
+        let (id, opened) = window::open(UpdateView::window());
+
+        self.update = Some((id, UpdateView::new(info)));
+
+        opened.map(|_| Message::Opened)
+    }
+
+    fn open_post_update(&mut self, version: &str) -> Task<Message> {
+        let (id, opened) = window::open(PostUpdateView::window());
+
+        self.post_update = Some((id, PostUpdateView::new(version)));
+
+        opened.map(|_| Message::Opened)
+    }
+
+    fn settings_view(&mut self) -> Option<&mut SettingsView> {
+        self.settings.as_mut().map(|(_, view)| view)
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        let task = match message {
+            Message::App(msg) => self.handle(msg),
+            Message::Opened => Task::none(),
+
+            Message::Tick => {
+                if let Some(view) = self.settings_view() {
+                    view.tick(Instant::now());
+                }
+
+                Task::none()
             }
 
-            None => tracing::warn!("ui: no system font for Arial"),
-        }
-    }
+            Message::CloseRequested(id) => self.close_requested(id),
 
-    #[cfg(windows)]
-    let symbols = Some(PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts\\seguisym.ttf"));
+            Message::Listened(name) => {
+                if let Some(view) = self.settings_view() {
+                    view.listened(name);
+                }
 
-    #[cfg(target_os = "linux")]
-    let symbols = crate::system::system_font("DejaVu Sans", false);
+                Task::none()
+            }
 
-    if let Some(path) = symbols.filter(|path| path.is_file()) {
-        ui::load_font(&path.to_string_lossy(), "Symbols", 400, true);
-    }
+            Message::Settings(msg) => match &mut self.settings {
+                Some((_, view)) => view.update(msg, &mut self.app).map(Message::Settings),
+                None => Task::none(),
+            },
 
-    //superscript on bindows ᴿᴾᶠ
-    #[cfg(windows)]
-    {
-        let segoe = PathBuf::from(std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())).join("Fonts\\segoeui.ttf");
+            Message::Update(msg) => {
+                let done = self.update.as_mut().is_some_and(|(_, view)| !view.update(msg, &mut self.app));
 
-        if segoe.is_file() {
-            ui::load_font(&segoe.to_string_lossy(), "Segoe UI", 400, true);
-        }
-    }
-}
-
-struct Views {
-    settings: Option<SettingsView>,
-    update: Option<UpdateView>,
-    post_update: Option<PostUpdateView>,
-}
-
-impl Views {
-    fn any_open(&self) -> bool {
-        self.settings.is_some() || self.update.is_some() || self.post_update.is_some()
-    }
-
-    fn toggle_settings(&mut self, app: &App, notray: bool) {
-        match &self.settings {
-            Some(view) if view.win.exists() => view.win.focus(),
-
-            _ => {
-                if ensure_ui() {
-                    self.settings = SettingsView::open(app, notray);
+                match self.update.take_if(|_| done) {
+                    Some((id, _)) => self.close_window(id),
+                    None => Task::none(),
                 }
             }
+
+            Message::PostUpdate(msg) => {
+                let done = self.post_update.as_mut().is_some_and(|(_, view)| !view.update(msg));
+
+                match self.post_update.take_if(|_| done) {
+                    Some((id, _)) => self.close_window(id),
+                    None => Task::none(),
+                }
+            }
+        };
+
+        let closed = self.close_settings_if_done();
+
+        self.sync();
+
+        if self.app.quit {
+            return Task::batch([task, closed, iced::exit()]);
         }
+
+        Task::batch([task, closed])
     }
 
-    fn focus_settings(&self) {
-        if let Some(view) = &self.settings {
-            view.win.focus();
-        }
-    }
+    fn close_requested(&mut self, id: window::Id) -> Task<Message> {
+        if let Some((_, view)) = self.settings.as_mut().filter(|(settings_id, _)| *settings_id == id) {
+            view.close_requested(&mut self.app);
 
-    fn next_deadline(&self) -> Option<Instant> {
-        self.settings.as_ref().and_then(|view| view.next_deadline())
-    }
-
-    fn drop_closed(&mut self) {
-        if self.settings.as_ref().is_some_and(|view| !view.win.exists()) {
-            self.settings = None;
+            return Task::none();
         }
 
-        if self.update.as_ref().is_some_and(|view| !view.win.exists()) {
+        if self.update.as_ref().is_some_and(|(update_id, view)| *update_id == id && view.can_close()) {
             self.update = None;
+
+            return self.close_window(id);
         }
 
-        if self.post_update.as_ref().is_some_and(|view| !view.win.exists()) {
+        if self.post_update.as_ref().is_some_and(|(post_update_id, _)| *post_update_id == id) {
             self.post_update = None;
+
+            return self.close_window(id);
+        }
+
+        Task::none()
+    }
+
+    fn close_settings_if_done(&mut self) -> Task<Message> {
+        if !self.settings.as_ref().is_some_and(|(_, view)| view.wants_close()) {
+            return Task::none();
+        }
+
+        let Some((id, mut view)) = self.settings.take() else {
+            return Task::none();
+        };
+
+        view.closed(&mut self.app);
+
+        self.close_window(id)
+    }
+
+    fn close_window(&self, id: window::Id) -> Task<Message> {
+        if self.settings.is_none() && self.update.is_none() && self.post_update.is_none() {
+            trim_memory();
+        }
+
+        window::close(id)
+    }
+
+    fn sync(&mut self) {
+        if self.notray && self.settings.is_none() {
+            self.app.quit();
+        }
+
+        if let Some(tray) = self.tray.as_mut() {
+            tray.sync(self.app.tray_state());
         }
     }
-}
 
-fn ensure_ui() -> bool {
-    if ui::is_active() {
-        return true;
+    fn view(&self, id: window::Id) -> Element<'_, Message> {
+        let page = iced::widget::stack![self.page(id)].push_under(crate::ui::carbon_backdrop());
+
+        iced::widget::container(page)
+            .width(iced::Length::Fill)
+            .height(iced::Length::Fill)
+            .style(crate::ui::style::window)
+            .into()
     }
 
-    if !ui::init() {
-        tracing::error!("failed to initialise the UI (GLFW/OpenGL)");
-        return false;
+    fn page(&self, id: window::Id) -> Element<'_, Message> {
+        if let Some((_, view)) = self.settings.as_ref().filter(|(settings_id, _)| *settings_id == id) {
+            return view.view().map(Message::Settings);
+        }
+
+        if let Some((_, view)) = self.update.as_ref().filter(|(update_id, _)| *update_id == id) {
+            return view.view().map(Message::Update);
+        }
+
+        if let Some((_, view)) = self.post_update.as_ref().filter(|(post_update_id, _)| *post_update_id == id) {
+            return view.view().map(Message::PostUpdate);
+        }
+
+        iced::widget::space().into()
     }
 
-    load_fonts();
+    fn title(&self, id: window::Id) -> String {
+        let title = if self.settings.as_ref().is_some_and(|(settings_id, _)| *settings_id == id) {
+            "Input Overlay - Settings"
+        } else if self.update.as_ref().is_some_and(|(update_id, _)| *update_id == id) {
+            "Update Available"
+        } else {
+            "Update Complete"
+        };
 
-    true
+        title.to_string()
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        let mut subscriptions = vec![
+            Subscription::run(app_messages),
+            window::close_requests().map(Message::CloseRequested),
+        ];
+
+        if let Some((_, view)) = &self.settings {
+            subscriptions.push(iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick));
+
+            if view.listening() {
+                subscriptions.push(event::listen_with(listen_input));
+            }
+        }
+
+        Subscription::batch(subscriptions)
+    }
+
+    fn handle(&mut self, msg: AppMsg) -> Task<Message> {
+        match msg {
+            AppMsg::Status(status) => {
+                if let Some(view) = self.settings_view() {
+                    view.apply_status(&status);
+                }
+            }
+
+            AppMsg::UpdateAvailable(info) => {
+                self.app.update_info = Some(info.clone());
+
+                if let Some(view) = self.settings_view() {
+                    view.apply_update_info(&info);
+                }
+
+                return self.open_update(&info);
+            }
+
+            AppMsg::UpdateProgress { percent, status } => {
+                if let Some((_, view)) = self.update.as_mut() {
+                    view.progress(percent, &status);
+                }
+
+                if let Some(view) = self.settings_view() {
+                    view.update_progress(percent, &status);
+                }
+            }
+
+            AppMsg::UpdateFailed(err) => {
+                if let Some((_, view)) = self.update.as_mut() {
+                    view.failed(&err);
+                }
+
+                if let Some(view) = self.settings_view() {
+                    view.update_failed(&err);
+                }
+            }
+
+            AppMsg::UpdateApplied => self.app.quit(),
+            AppMsg::ToggleSettings | AppMsg::FocusSettings => return self.open_settings(),
+
+            AppMsg::ToggleWs => {
+                let enabled = !self.app.config().ws_enabled;
+
+                self.app.set_ws_enabled(enabled);
+
+                if let Some(view) = self.settings_view() {
+                    view.ws_toggled(enabled);
+                }
+            }
+
+            AppMsg::ToggleOverlay => {
+                let enabled = !self.app.config().overlay.enabled;
+
+                self.app.set_overlay_enabled(enabled);
+
+                if let Some(view) = self.settings_view() {
+                    view.overlay_toggled(enabled);
+                }
+            }
+
+            AppMsg::ToggleOverlayLock => {
+                let unlocked = self.app.config().overlay.locked;
+
+                if let Err(e) = self.app.set_overlay_locked(!unlocked) {
+                    tracing::warn!("failed to save the overlay lock: {e}");
+                }
+
+                if let Some(view) = self.settings_view() {
+                    view.overlay_lock_toggled(unlocked);
+                }
+            }
+
+            AppMsg::Overlay(OverlayEvent::Moved { x, y }) => {
+                self.app.overlay_moved(x, y);
+
+                if let Some(view) = self.settings_view() {
+                    view.overlay_moved(x, y);
+                }
+            }
+
+            AppMsg::Overlay(OverlayEvent::Resized { width, height }) => {
+                self.app.overlay_resized(width, height);
+
+                if let Some(view) = self.settings_view() {
+                    view.overlay_resized(width, height);
+                }
+            }
+
+            AppMsg::Overlay(OverlayEvent::CloseRequested) => {
+                self.app.overlay_close_requested();
+
+                if let Some(view) = self.settings_view() {
+                    view.overlay_toggled(false);
+                }
+            }
+
+            AppMsg::OverlayFilePicked(path) => {
+                if let Some(view) = self.settings_view() {
+                    view.overlay_file_picked(&path);
+                }
+            }
+
+            AppMsg::Overlay(OverlayEvent::Status(status)) => {
+                if let Some(view) = self.settings_view() {
+                    view.apply_overlay_status(&status);
+                }
+
+                self.app.overlay_status = status;
+            }
+
+            AppMsg::Quit => self.app.quit(),
+        }
+
+        Task::none()
+    }
 }
 
-fn release_ui() {
-    ui::shutdown();
 
+
+
+struct AppExecutor;
+
+impl iced::Executor for AppExecutor {
+    fn new() -> Result<Self, std::io::Error> {
+        Ok(AppExecutor)
+    }
+
+    fn spawn(&self, future: impl std::future::Future<Output = ()> + Send + 'static) {
+        runtime().spawn(future);
+    }
+
+    fn block_on<T>(&self, future: impl std::future::Future<Output = T>) -> T {
+        runtime().block_on(future)
+    }
+
+    fn enter<R>(&self, f: impl FnOnce() -> R) -> R {
+        let _guard = runtime().enter();
+
+        f()
+    }
+}
+
+fn trim_memory() {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
-
         let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
     }
 }
@@ -593,15 +881,13 @@ pub fn run() {
         tracing::info!("data folder: {note}");
     }
 
-    let (tx, rx): (Sender<AppMsg>, Receiver<AppMsg>) = std::sync::mpsc::channel();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<AppMsg>();
 
     {
         let tx = tx.clone();
 
         if !crate::single_instance::init(move |_argv, _cwd| {
             let _ = tx.send(AppMsg::FocusSettings);
-
-            ui::wake();
         }) {
             return;
         }
@@ -643,8 +929,6 @@ pub fn run() {
         runtime().spawn(async move {
             ws_server::run(cfg, input_rx, bus, status, rebind_rx, move |server_status| {
                 let _ = tx.send(AppMsg::Status(server_status.clone()));
-
-                ui::wake();
             })
             .await;
         });
@@ -688,14 +972,12 @@ pub fn run() {
 
         Overlay::new(overlay_bus, data_dir.clone(), move |event| {
             let _ = tx.send(AppMsg::Overlay(event));
-
-            ui::wake();
         })
     };
 
     overlay.apply(&cfg.overlay);
 
-    let mut app = App {
+    let app = App {
         config,
         config_path,
         status,
@@ -715,24 +997,25 @@ pub fn run() {
         quit: false,
     };
 
-    let mut tray = (!notray).then(|| crate::tray::Tray::spawn(tx.clone(), app.tray_state()));
+    let tray = (!notray).then(|| crate::tray::Tray::spawn(tx.clone(), app.tray_state()));
 
-    let mut views = Views { settings: None, update: None, post_update: None };
+    let mut main = Main {
+        app,
+        notray,
+        tray,
+        settings: None,
+        update: None,
+        post_update: None,
+    };
 
-    if notray {
-        views.toggle_settings(&app, true);
+    let mut first_windows = Vec::new();
 
-        if views.settings.is_none() {
-            return;
-        }
-    } else if first_run {
-        views.toggle_settings(&app, false);
+    if notray || first_run {
+        first_windows.push(main.open_settings());
     }
 
     if let Some(version) = post_update_version {
-        if ensure_ui() {
-            views.post_update = PostUpdateView::open(&version);
-        }
+        first_windows.push(main.open_post_update(&version));
     }
 
     {
@@ -747,181 +1030,30 @@ pub fn run() {
 
             if let Some(info) = check {
                 let _ = tx.send(AppMsg::UpdateAvailable(info));
-
-                ui::wake();
             }
         });
     }
 
-    while !app.quit {
-        let now = Instant::now();
+    *RECEIVER.lock().unwrap() = Some(rx);
 
-        let wait = views
-            .next_deadline()
-            .map(|deadline| deadline.saturating_duration_since(now))
-            .unwrap_or(Duration::from_secs(10))
-            .min(Duration::from_secs(10));
+    let booted = RefCell::new(Some((main, Task::batch(first_windows))));
+    let boot = move || booted.borrow_mut().take().expect("the ui boots once");
 
-        let mut msgs = Vec::new();
+    let result = iced::daemon(boot, Main::update, Main::view)
+        .title(Main::title)
+        .subscription(Main::subscription)
+        .theme(crate::ui::style::theme())
+        .settings(iced::Settings {
+            default_font: crate::ui::style::FONT,
+            default_text_size: 14.into(),
+            ..iced::Settings::default()
+        })
+        .executor::<AppExecutor>()
+        .run();
 
-        if ui::is_active() {
-            ui::frame(wait);
-        } else if let Ok(msg) = rx.recv_timeout(wait) {
-            msgs.push(msg);
-        }
-
-        msgs.extend(rx.try_iter());
-
-        for msg in msgs {
-            match msg {
-                AppMsg::Status(s) => {
-                    if let Some(view) = views.settings.as_mut() {
-                        view.apply_status(&s);
-                    }
-                }
-
-                AppMsg::UpdateAvailable(info) => {
-                    app.update_info = Some(info.clone());
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.apply_update_info(&info);
-                    }
-
-                    if views.update.is_none() && ensure_ui() {
-                        views.update = UpdateView::open(&info);
-                    }
-                }
-
-                AppMsg::UpdateProgress { percent, status } => {
-                    if let Some(view) = views.update.as_mut() {
-                        view.progress(percent, &status);
-                    }
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.update_progress(percent, &status);
-                    }
-                }
-
-                AppMsg::UpdateFailed(err) => {
-                    if let Some(view) = views.update.as_mut() {
-                        view.failed(&err);
-                    }
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.update_failed(&err);
-                    }
-                }
-
-                AppMsg::UpdateApplied => app.quit(),
-                AppMsg::ToggleSettings => views.toggle_settings(&app, notray),
-                AppMsg::FocusSettings => views.focus_settings(),
-
-                AppMsg::ToggleWs => {
-                    let enabled = !app.config().ws_enabled;
-
-                    app.set_ws_enabled(enabled);
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.ws_toggled(enabled);
-                    }
-                }
-
-                AppMsg::ToggleOverlay => {
-                    let enabled = !app.config().overlay.enabled;
-
-                    app.set_overlay_enabled(enabled);
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.overlay_toggled(enabled);
-                    }
-                }
-
-                AppMsg::ToggleOverlayLock => {
-                    let unlocked = app.config().overlay.locked;
-
-                    if let Err(e) = app.set_overlay_locked(!unlocked) {
-                        tracing::warn!("failed to save the overlay lock: {e}");
-                    }
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.overlay_lock_toggled(unlocked);
-                    }
-                }
-
-                AppMsg::Overlay(OverlayEvent::Moved { x, y }) => {
-                    app.overlay_moved(x, y);
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.overlay_moved(x, y);
-                    }
-                }
-
-                AppMsg::Overlay(OverlayEvent::Resized { width, height }) => {
-                    app.overlay_resized(width, height);
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.overlay_resized(width, height);
-                    }
-                }
-
-                AppMsg::Overlay(OverlayEvent::CloseRequested) => {
-                    app.overlay_close_requested();
-
-                    if let Some(view) = views.settings.as_mut() {
-                        view.overlay_toggled(false);
-                    }
-                }
-
-                AppMsg::OverlayFilePicked(path) => {
-                    if let Some(view) = views.settings.as_mut() {
-                        view.overlay_file_picked(&path);
-                    }
-                }
-
-                AppMsg::Overlay(OverlayEvent::Status(status)) => {
-                    if let Some(view) = views.settings.as_mut() {
-                        view.apply_overlay_status(&status);
-                    }
-
-                    app.overlay_status = status;
-                }
-
-                AppMsg::Quit => app.quit(),
-            }
-        }
-
-        if ui::is_active() {
-            for ev in ui::poll_events() {
-                if let Some(view) = views.settings.as_mut().filter(|view| view.win == ev.window) {
-                    view.handle(&mut app, &ev);
-                } else if let Some(view) = views.update.as_mut().filter(|view| view.win == ev.window) {
-                    view.handle(&mut app, &ev);
-                } else if let Some(view) = views.post_update.as_mut().filter(|view| view.win == ev.window) {
-                    view.handle(&ev);
-                }
-            }
-
-            if let Some(view) = views.settings.as_mut() {
-                view.tick(Instant::now());
-            }
-
-            views.drop_closed();
-
-            if notray && views.settings.is_none() {
-                app.quit();
-            }
-
-            if !views.any_open() {
-                release_ui();
-            }
-        }
-
-        if let Some(tray) = tray.as_mut() {
-            tray.sync(app.tray_state());
-        }
+    if let Err(e) = result {
+        tracing::error!("the ui failed: {e}");
     }
 
-    ui::shutdown();
     crate::single_instance::destroy();
-    drop(tray);
 }

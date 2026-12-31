@@ -1,503 +1,160 @@
 pub mod markdown;
+pub mod style;
 
-use std::ffi::{c_char, c_int, CStr, CString};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use iced::widget::{center, column, container, image, mouse_area, opaque, responsive, stack, text, tooltip, Button, Checkbox, Row};
+use iced::{window, Color, Element, Length, Padding, Rectangle, Size};
 
-use image::RgbaImage;
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../../ui/assets/icon.png");
 
-#[derive(rust_embed::Embed)]
-#[folder = "$CARGO_MANIFEST_DIR/ui"]
-struct UiAssets;
+const WINDOW_ICON_SIZE: u32 = 64;
 
-pub const APP_ICON_PNG: &[u8] = include_bytes!("../../ui/assets/steamhappy.png");
-
-#[repr(C)]
-struct UiHost {
-    read_file: extern "C" fn(*const c_char, *mut *const u8, *mut usize) -> c_int,
-    release_file: extern "C" fn(*const u8, usize),
-    load_image: extern "C" fn(*const c_char, *mut *mut u8, *mut usize, *mut c_int, *mut c_int) -> c_int,
-    free_image: extern "C" fn(*mut u8, usize),
-}
-
-#[repr(C)]
-struct RawEvent {
-    window: c_int,
-    kind: c_int,
-    value: c_int,
-    id: [c_char; 64],
-}
-
-extern "C" {
-    fn ui_init(host: *const UiHost) -> c_int;
-    fn ui_shutdown();
-    fn ui_load_font(
-        path: *const c_char,
-        family: *const c_char,
-        weight: c_int,
-        fallback: c_int,
-    ) -> c_int;
-
-    fn ui_open_window(
-        title: *const c_char,
-        width: c_int,
-        height: c_int,
-        resizable: c_int,
-        document: *const c_char,
-        icon: *const u8,
-        icon_w: c_int,
-        icon_h: c_int,
-    ) -> c_int;
-
-    fn ui_close_window(window: c_int);
-    fn ui_window_exists(window: c_int) -> c_int;
-    fn ui_minimize_window(window: c_int);
-    fn ui_focus_window(window: c_int);
-    fn ui_set_inner_rml(window: c_int, id: *const c_char, rml: *const c_char);
-    fn ui_set_attribute(
-        window: c_int,
-        id: *const c_char,
-        name: *const c_char,
-        value: *const c_char,
-    );
-    fn ui_remove_attribute(window: c_int, id: *const c_char, name: *const c_char);
-    fn ui_has_attribute(window: c_int, id: *const c_char, name: *const c_char) -> c_int;
-    fn ui_set_class(window: c_int, id: *const c_char, class: *const c_char, active: c_int);
-    fn ui_set_property(window: c_int, id: *const c_char, name: *const c_char, value: *const c_char);
-    fn ui_remove_property(window: c_int, id: *const c_char, name: *const c_char);
-    fn ui_get_value(window: c_int, id: *const c_char, out: *mut c_char, cap: usize) -> usize;
-    fn ui_set_value(window: c_int, id: *const c_char, value: *const c_char);
-
-    #[allow(dead_code)]
-    fn ui_select_clear(window: c_int, id: *const c_char);
-
-    fn ui_select_add(
-        window: c_int,
-        id: *const c_char,
-        label: *const c_char,
-        value: *const c_char,
-        selectable: c_int,
-        class_name: *const c_char,
-    );
-
-    fn ui_blur(window: c_int);
-    fn ui_poll_event(out: *mut RawEvent) -> c_int;
-    fn ui_frame(max_wait: f64);
-    fn ui_wake();
-    fn ui_set_clipboard(text: *const c_char);
-}
-
-fn cstring(text: &str) -> CString {
-    CString::new(text.replace('\0', "")).unwrap_or_default()
-}
-
-fn normalize(path: &str) -> String {
-    let normalized = path.replace('\\', "/");
-
-    normalized
-        .trim_start_matches("./")
-        .trim_start_matches('/')
-        .to_string()
-}
-
-fn read_ui_file(path: &str) -> Option<Vec<u8>> {
-    if let Some(file) = UiAssets::get(&normalize(path)) {
-        return Some(file.data.into_owned());
-    }
-
-    let file_path = std::path::Path::new(path);
-
-    if file_path.is_absolute() {
-        return std::fs::read(file_path).ok();
-    }
-
-    None
-}
-
-fn leak(bytes: Vec<u8>) -> (*mut u8, usize) {
-    let boxed = bytes.into_boxed_slice();
-    let len = boxed.len();
-
-    (Box::into_raw(boxed) as *mut u8, len)
-}
-
-unsafe fn unleak(ptr: *mut u8, len: usize) {
-    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)));
-}
-
-extern "C" fn host_read_file(path: *const c_char, data: *mut *const u8, len: *mut usize) -> c_int {
-    let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
-
-    let Some(bytes) = read_ui_file(&path) else {
-        tracing::warn!("ui: file not found: {path}");
-        return 0;
-    };
-
-    let (ptr, byte_count) = leak(bytes);
-
-    unsafe {
-        *data = ptr;
-        *len = byte_count;
-    }
-
-    1
-}
-
-extern "C" fn host_release_file(data: *const u8, len: usize) {
-    unsafe { unleak(data as *mut u8, len) }
-}
-
-fn premultiply(mut img: RgbaImage) -> Vec<u8> {
-    for pixel in img.pixels_mut() {
-        let alpha = pixel[3] as u16;
-
-        for channel in &mut pixel.0[..3] {
-            *channel = ((*channel as u16 * alpha + 127) / 255) as u8;
-        }
-    }
-
-    img.into_raw()
-}
-
-fn load_image(path: &str) -> Option<(Vec<u8>, u32, u32)> {
-    let bytes = read_ui_file(path)?;
-    let img = image::load_from_memory(&bytes).ok()?.to_rgba8();
-    let (width, height) = img.dimensions();
-
-    Some((premultiply(img), width, height))
-}
-
-extern "C" fn host_load_image(
-    path: *const c_char,
-    rgba: *mut *mut u8,
-    len: *mut usize,
-    width_out: *mut c_int,
-    height_out: *mut c_int,
-) -> c_int {
-    let path = unsafe { CStr::from_ptr(path) }.to_string_lossy();
-
-    let Some((pixels, width, height)) = load_image(&path) else {
-        return 0;
-    };
-
-    let (ptr, byte_count) = leak(pixels);
-
-    unsafe {
-        *rgba = ptr;
-        *len = byte_count;
-        *width_out = width as c_int;
-        *height_out = height as c_int;
-    }
-
-    1
-}
-
-extern "C" fn host_free_image(rgba: *mut u8, len: usize) {
-    unsafe { unleak(rgba, len) }
-}
-
-static ACTIVE: AtomicBool = AtomicBool::new(false);
-
-pub fn is_active() -> bool {
-    ACTIVE.load(Ordering::Acquire)
-}
-
-pub fn init() -> bool {
-    let host = UiHost {
-        read_file: host_read_file,
-        release_file: host_release_file,
-        load_image: host_load_image,
-        free_image: host_free_image,
-    };
-
-    let ok = unsafe { ui_init(&host) != 0 };
-
-    ACTIVE.store(ok, Ordering::Release);
-
-    ok
-}
-
-pub fn shutdown() {
-    if ACTIVE.swap(false, Ordering::AcqRel) {
-        unsafe { ui_shutdown() }
-    }
-}
-
-pub fn load_font(path: &str, family: &str, weight: i32, fallback: bool) -> bool {
-    unsafe {
-        ui_load_font(
-            cstring(path).as_ptr(),
-            cstring(family).as_ptr(),
-            weight,
-            fallback as c_int,
-        ) != 0
-    }
-}
-
-pub fn frame(max_wait: Duration) {
-    unsafe { ui_frame(max_wait.as_secs_f64()) }
-}
-
-pub fn wake() {
-    if is_active() {
-        unsafe { ui_wake() }
-    }
-}
-
-pub fn set_clipboard(text: &str) {
-    unsafe { ui_set_clipboard(cstring(text).as_ptr()) }
-}
-
-pub fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
+//rgba for the tray
 pub fn app_icon() -> Option<(Vec<u8>, u32, u32)> {
-    let img = image::load_from_memory(APP_ICON_PNG).ok()?.to_rgba8();
+    let img = ::image::load_from_memory(APP_ICON_PNG).ok()?.to_rgba8();
     let (width, height) = img.dimensions();
 
     Some((img.into_raw(), width, height))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Win(i32);
+//scale with lanczos
+pub fn picture(png: &[u8], size: u32) -> Option<iced::widget::image::Handle> {
+    let (rgba, width, height) = scaled_rgba(png, size)?;
+    Some(iced::widget::image::Handle::from_rgba(width, height, rgba))
+}
 
-impl Win {
-    pub fn open(
-        title: &str,
-        width: i32,
-        height: i32,
-        resizable: bool,
-        document: &str,
-    ) -> Option<Win> {
-        let icon = app_icon();
+pub fn window_settings(width: f32, height: f32, min_size: (f32, f32), resizable: bool) -> window::Settings {
+    let icon = scaled_rgba(APP_ICON_PNG, WINDOW_ICON_SIZE)
+        .and_then(|(rgba, width, height)| window::icon::from_rgba(rgba, width, height).ok());
 
-        let (icon_ptr, icon_width, icon_height) = icon
-            .as_ref()
-            .map(|(pixels, width, height)| (pixels.as_ptr(), *width as c_int, *height as c_int))
-            .unwrap_or((std::ptr::null(), 0, 0));
+    window::Settings {
+        size: Size::new(width, height),
+        min_size: Some(Size::new(min_size.0, min_size.1)),
+        resizable,
+        icon,
+        exit_on_close_request: false,
 
-        let id = unsafe {
-            ui_open_window(
-                cstring(title).as_ptr(),
-                width,
-                height,
-                resizable as c_int,
-                cstring(document).as_ptr(),
-                icon_ptr,
-                icon_width,
-                icon_height,
-            )
-        };
+        #[cfg(target_os = "linux")]
+        platform_specific: window::settings::PlatformSpecific {
+            application_id: "input-overlay-ws".to_string(),
+            ..Default::default()
+        },
 
-        (id != 0).then_some(Win(id))
-    }
-
-    pub fn close(self) {
-        unsafe { ui_close_window(self.0) }
-    }
-
-    pub fn exists(self) -> bool {
-        unsafe { ui_window_exists(self.0) != 0 }
-    }
-
-    pub fn minimize(self) {
-        unsafe { ui_minimize_window(self.0) }
-    }
-
-    pub fn focus(self) {
-        unsafe { ui_focus_window(self.0) }
-    }
-
-    pub fn blur(self) {
-        unsafe { ui_blur(self.0) }
-    }
-
-    pub fn set_inner_rml(self, id: &str, rml: &str) {
-        unsafe { ui_set_inner_rml(self.0, cstring(id).as_ptr(), cstring(rml).as_ptr()) }
-    }
-
-    pub fn set_text(self, id: &str, text: &str) {
-        self.set_inner_rml(id, &escape(text));
-    }
-
-    pub fn set_attr(self, id: &str, name: &str, value: &str) {
-        unsafe {
-            ui_set_attribute(
-                self.0,
-                cstring(id).as_ptr(),
-                cstring(name).as_ptr(),
-                cstring(value).as_ptr(),
-            )
-        }
-    }
-
-    pub fn remove_attr(self, id: &str, name: &str) {
-        unsafe { ui_remove_attribute(self.0, cstring(id).as_ptr(), cstring(name).as_ptr()) }
-    }
-
-    pub fn has_attr(self, id: &str, name: &str) -> bool {
-        unsafe { ui_has_attribute(self.0, cstring(id).as_ptr(), cstring(name).as_ptr()) != 0 }
-    }
-
-    fn set_flag(self, id: &str, name: &str, on: bool) {
-        if on {
-            self.set_attr(id, name, "");
-        } else {
-            self.remove_attr(id, name);
-        }
-    }
-
-    pub fn set_hidden(self, id: &str, hidden: bool) {
-        self.set_flag(id, "hidden", hidden);
-    }
-
-    pub fn set_disabled(self, id: &str, disabled: bool) {
-        self.set_flag(id, "disabled", disabled);
-    }
-
-    pub fn checked(self, id: &str) -> bool {
-        self.has_attr(id, "checked")
-    }
-
-    pub fn set_checked(self, id: &str, checked: bool) {
-        self.set_flag(id, "checked", checked);
-    }
-
-    pub fn set_class(self, id: &str, class: &str, active: bool) {
-        unsafe {
-            ui_set_class(
-                self.0,
-                cstring(id).as_ptr(),
-                cstring(class).as_ptr(),
-                active as c_int,
-            )
-        }
-    }
-
-    pub fn set_property(self, id: &str, name: &str, value: &str) {
-        unsafe {
-            ui_set_property(
-                self.0,
-                cstring(id).as_ptr(),
-                cstring(name).as_ptr(),
-                cstring(value).as_ptr(),
-            )
-        }
-    }
-
-    pub fn remove_property(self, id: &str, name: &str) {
-        unsafe { ui_remove_property(self.0, cstring(id).as_ptr(), cstring(name).as_ptr()) }
-    }
-
-    pub fn value(self, id: &str) -> String {
-        let mut buf = vec![0u8; 1024];
-        let len = unsafe {
-            ui_get_value(
-                self.0,
-                cstring(id).as_ptr(),
-                buf.as_mut_ptr() as *mut c_char,
-                buf.len(),
-            )
-        };
-
-        if len >= buf.len() {
-            buf = vec![0u8; len + 1];
-            unsafe {
-                ui_get_value(
-                    self.0,
-                    cstring(id).as_ptr(),
-                    buf.as_mut_ptr() as *mut c_char,
-                    buf.len(),
-                )
-            };
-        }
-
-        let end = buf.iter().position(|&byte| byte == 0).unwrap_or(buf.len());
-
-        String::from_utf8_lossy(&buf[..end]).into_owned()
-    }
-
-    pub fn set_value(self, id: &str, value: &str) {
-        unsafe { ui_set_value(self.0, cstring(id).as_ptr(), cstring(value).as_ptr()) }
-    }
-
-    #[allow(dead_code)]
-    pub fn select_clear(self, id: &str) {
-        unsafe { ui_select_clear(self.0, cstring(id).as_ptr()) }
-    }
-
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    pub fn select_add(self, id: &str, label: &str, value: &str) {
-        self.select_add_ex(id, label, value, true, "");
-    }
-
-    pub fn select_add_ex(self, id: &str, label: &str, value: &str, selectable: bool, class: &str) {
-        unsafe {
-            ui_select_add(
-                self.0,
-                cstring(id).as_ptr(),
-                cstring(&escape(label)).as_ptr(),
-                cstring(value).as_ptr(),
-                selectable as c_int,
-                cstring(class).as_ptr(),
-            )
-        }
+        ..Default::default()
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EventKind {
-    Click,
-    Change,
-    Blur,
-    KeyDown(i32),
-    MouseDown(i32),
-    Wheel,
-    Close,
+fn scaled_rgba(png: &[u8], size: u32) -> Option<(Vec<u8>, u32, u32)> {
+    let img = ::image::load_from_memory(png)
+        .ok()?
+        .resize(size, size, ::image::imageops::FilterType::Lanczos3)
+        .to_rgba8();
+
+    let (width, height) = img.dimensions();
+
+    Some((img.into_raw(), width, height))
 }
 
-#[derive(Clone, Debug)]
-pub struct Event {
-    pub window: Win,
-    pub kind: EventKind,
-    pub id: String,
+pub fn group<'a, Message: 'a>(title: &'a str, content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    let title = text(title.to_uppercase()).size(14).color(style::HEADER).font(style::BOLD);
+
+    container(column![title, content.into()].spacing(6))
+        .padding(10)
+        .width(Length::Fill)
+        .style(style::panel)
+        .into()
 }
 
-pub fn poll_events() -> Vec<Event> {
-    let mut events = Vec::new();
-    let mut raw = RawEvent {
-        window: 0,
-        kind: 0,
-        value: 0,
-        id: [0; 64],
-    };
+pub fn button<'a, Message: 'a>(label: impl AsRef<str>) -> Button<'a, Message> {
+    let label = text(label.as_ref().to_uppercase()).size(11);
+    iced::widget::button(label).padding([5, 8]).style(style::regular)
+}
 
-    while unsafe { ui_poll_event(&mut raw) } != 0 {
-        let kind = match raw.kind {
-            1 => EventKind::Click,
-            2 => EventKind::Change,
-            3 => EventKind::Blur,
-            4 => EventKind::KeyDown(raw.value),
-            5 => EventKind::MouseDown(raw.value),
-            6 => EventKind::Wheel,
-            7 => EventKind::Close,
-            _ => continue,
-        };
+pub fn primary_button<'a, Message: 'a>(label: impl AsRef<str>) -> Button<'a, Message> {
+    button(label).style(style::primary)
+}
 
-        let id = unsafe { CStr::from_ptr(raw.id.as_ptr()) }
-            .to_string_lossy()
-            .into_owned();
+pub fn checkbox<'a, Message: 'a>(checked: bool) -> Checkbox<'a, Message> {
+    iced::widget::checkbox(checked).size(15).style(style::tick_box)
+}
 
-        events.push(Event {
-            window: Win(raw.window),
-            kind,
-            id,
-        });
+pub fn glow<'a, Message: 'a>(label: String, size: f32) -> Element<'a, Message> {
+    const RADIUS: f32 = 6.0;
+    const DIRECTIONS: usize = 12;
+
+    let center = container(text(label.clone()).size(size)).padding(RADIUS);
+    let mut glowing = stack![center];
+
+    for ring in 1..=RADIUS as usize {
+        let alpha = 0.045 - ring as f32 * 0.006;
+
+        for direction in 0..DIRECTIONS {
+            let angle = direction as f32 / DIRECTIONS as f32 * std::f32::consts::TAU;
+            let offset_x = angle.cos() * ring as f32;
+            let offset_y = angle.sin() * ring as f32;
+
+            let copy = text(label.clone()).size(size).color(Color { a: alpha, ..Color::WHITE });
+            let padding = Padding { top: RADIUS + offset_y, left: RADIUS + offset_x, right: 0.0, bottom: 0.0 };
+
+            glowing = glowing.push_under(container(copy).padding(padding));
+        }
     }
 
-    events
+    glowing.into()
+}
+
+//do ts on the fly so its crispy 
+pub fn carbon_backdrop<'a, Message: 'a>() -> Element<'a, Message> {
+    responsive(|size| {
+        let tile = style::carbon();
+        let tile_width = style::CARBON_WIDTH as f32;
+        let height = style::CARBON_HEIGHT as f32;
+        let mut tiles = Row::new();
+        let mut left = size.width.floor();
+
+        //the last tile is cropped instead of squeezed
+        while left > 0.0 {
+            let width = left.min(tile_width);
+            let region = Rectangle { x: 0, y: 0, width: width as u32, height: style::CARBON_HEIGHT };
+
+            tiles = tiles.push(image(tile.clone()).crop(region).width(width).height(height));
+            left -= width;
+        }
+
+        container(tiles).height(height).into()
+    })
+    .into()
+}
+
+//bimbows tooltips are painfully slow so these wicked styled ones should be instant
+pub fn hint<'a, Message: 'a>(content: impl Into<Element<'a, Message>>, explanation: &'a str) -> Element<'a, Message> {
+    let bubble = container(text(explanation).size(13))
+        .padding(6)
+        .max_width(300)
+        .style(style::tooltip);
+
+    tooltip(content, bubble, tooltip::Position::Bottom).into()
+}
+
+pub fn link<'a, Message: Clone + 'a>(label: impl text::IntoFragment<'a>, on_press: Message) -> Element<'a, Message> {
+    iced::widget::button(text(label))
+        .padding(0)
+        .style(style::link)
+        .on_press(on_press)
+        .into()
+}
+
+pub fn modal<'a, Message: Clone + 'a>(base: impl Into<Element<'a, Message>>, dialog: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    let dialog = container(dialog).padding(16).max_width(360).style(style::dialog);
+
+    stack![
+        base.into(),
+
+        opaque(
+            mouse_area(center(opaque(dialog)).style(|_theme| container::Style {
+                background: Some(Color { a: 0.6, ..Color::BLACK }.into()),
+                ..container::Style::default()
+            }))
+        ),
+    ]
+    .into()
 }

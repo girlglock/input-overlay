@@ -1,5 +1,4 @@
-use std::sync::mpsc::Sender;
-
+use tokio::sync::mpsc::UnboundedSender;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -22,7 +21,7 @@ pub struct Tray {
     thread_id: u32,
 
     #[cfg(windows)]
-    state_tx: Sender<TrayState>,
+    state_tx: std::sync::mpsc::Sender<TrayState>,
 
     #[cfg(windows)]
     thread: Option<std::thread::JoinHandle<()>>,
@@ -47,7 +46,7 @@ impl BuiltTray {
     }
 }
 
-fn build_tray(tx: Sender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
+fn build_tray(tx: UnboundedSender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
     let configurator_item = MenuItem::with_id("configurator", "Open Configurator", true, None);
     let settings_item = MenuItem::with_id("settings", "Settings", true, None);
     let ws_item = CheckMenuItem::with_id("ws", "WS Server", true, state.ws_enabled, None);
@@ -110,8 +109,6 @@ fn build_tray(tx: Sender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
         };
 
         let _ = menu_tx.send(msg);
-
-        ui::wake();
     }));
 
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
@@ -122,8 +119,6 @@ fn build_tray(tx: Sender<AppMsg>, state: TrayState) -> Option<BuiltTray> {
         } = event
         {
             let _ = tx.send(AppMsg::ToggleSettings);
-
-            ui::wake();
         }
     }));
 
@@ -135,7 +130,7 @@ const WM_APP_TRAY_STATE: u32 = windows_sys::Win32::UI::WindowsAndMessaging::WM_A
 
 impl Tray {
     #[cfg(windows)]
-    pub fn spawn(tx: Sender<AppMsg>, state: TrayState) -> Tray {
+    pub fn spawn(tx: UnboundedSender<AppMsg>, state: TrayState) -> Tray {
         use windows_sys::Win32::System::Threading::GetCurrentThreadId;
         use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW, TranslateMessage, MSG};
 
@@ -173,7 +168,7 @@ impl Tray {
     }
 
     #[cfg(target_os = "linux")]
-    pub fn spawn(tx: Sender<AppMsg>, state: TrayState) -> Tray {
+    pub fn spawn(tx: UnboundedSender<AppMsg>, state: TrayState) -> Tray {
         Tray { state, built: build_tray(tx, state) }
     }
 

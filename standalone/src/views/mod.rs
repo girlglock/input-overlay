@@ -1,6 +1,6 @@
-mod post_update;
-mod settings;
-mod update;
+pub mod post_update;
+pub mod settings;
+pub mod update;
 
 pub use post_update::PostUpdateView;
 pub use settings::SettingsView;

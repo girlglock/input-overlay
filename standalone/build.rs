@@ -2,72 +2,9 @@ use std::path::Path;
 
 fn main() {
     stage_web_assets();
-    build_rmlui_bridge();
 
     #[cfg(windows)]
     embed_windows_resources();
-}
-
-fn build_rmlui_bridge() {
-    println!("cargo:rerun-if-changed=rmlui-bridge");
-
-    let mut config = cmake::Config::new("rmlui-bridge");
-
-    config.profile("Release").build_target("rmlui_bridge");
-
-    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
-        for lang in ["C", "CXX"] {
-            config.define(format!("CMAKE_{lang}_FLAGS_RELEASE"), "-nologo -MD -O2 -Ob2 -DNDEBUG -Brepro -W0");
-        }
-    }
-
-    let dst = config.build();
-
-    let libs = dst.join("build").join("libs");
-
-    println!("cargo:rustc-link-search=native={}", libs.display());
-
-    let mut names: Vec<String> = std::fs::read_dir(&libs)
-        .expect("rmlui-bridge build produced no libs folder")
-        .filter_map(|e| e.ok())
-        .filter_map(|e| {
-            let name = e.file_name().into_string().ok()?;
-
-            name.strip_suffix(".lib")
-                .map(str::to_string)
-                .or_else(|| name.strip_prefix("lib")?.strip_suffix(".a").map(str::to_string))
-        })
-        .filter(|name| !name.starts_with("rmlui_debugger"))
-        .collect();
-
-    let rank = |name: &str| {
-        ["rmlui_bridge", "rmlui", "freetype", "glfw"]
-            .iter()
-            .position(|prefix| name.starts_with(prefix))
-            .unwrap_or(usize::MAX)
-    };
-
-    names.sort_by_key(|name| rank(name));
-
-    for name in names {
-        println!("cargo:rustc-link-lib=static={name}");
-    }
-
-    match std::env::var("CARGO_CFG_TARGET_OS").unwrap().as_str() {
-        "windows" => {
-            for lib in ["opengl32", "user32", "gdi32", "shell32"] {
-                println!("cargo:rustc-link-lib={lib}");
-            }
-        }
-
-        "linux" => {
-            for lib in ["GL", "X11", "dl", "pthread", "m", "stdc++"] {
-                println!("cargo:rustc-link-lib={lib}");
-            }
-        }
-
-        _ => {}
-    }
 }
 
 #[cfg(windows)]

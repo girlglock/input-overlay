@@ -1,178 +1,588 @@
 use std::time::{Duration, Instant};
 
+use iced::widget::{
+    button, column, container, image, mouse_area, pick_list, progress_bar, rich_text, row, scrollable, slider, space, span, stack, text, text_input,
+    Column, Row,
+};
+use iced::{Alignment, Color, Element, Length, Task};
+
 use crate::app::{App, VERSION};
 use crate::onscreen::OverlayStatus;
 use crate::services::config::{Config, OverlayConfig};
 use crate::services::updater::UpdateInfo;
 use crate::system::{self, open_url};
-use crate::ui::{self, escape, Event, EventKind, Win};
+use crate::ui;
 use crate::ws_server::ServerStatus;
 
-const TABS: [&str; 4] = ["overlay", "server", "input", "advanced"];
-const LINKS: [(&str, &str); 6] = [
-    ("link-configurator", system::CONFIGURATOR_URL),
-    ("link-github", "https://github.com/girlglock/input-overlay"),
-    ("link-twitter", "https://twitter.com/girlglock_"),
-    ("link-website", "https://girlglock.com"),
-    (
-        "link-analogsense",
-        "https://github.com/calamity-inc/Soup",
-    ),
-    (
-        "link-analogsense-firmware",
-        crate::services::analog::ANALOG_FIRMWARE_URL,
-    ),
-];
+const TABS: [&str; 3] = ["On-Screen", "WS Server", "Input"];
+const SIDE_WIDTH: f32 = 270.0;
+const STEAMHAPPY_PNG: &[u8] = include_bytes!("../../ui/assets/steamhappy.png");
 const TOKEN_CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-pub struct SettingsView {
-    pub win: Win,
-    original: Config,
+const GITHUB_URL: &str = "https://github.com/girlglock/input-overlay";
+const TWITTER_URL: &str = "https://twitter.com/girlglock_";
+const WEBSITE_URL: &str = "https://girlglock.com";
+const SOUP_URL: &str = "https://github.com/calamity-inc/Soup";
+
+#[cfg(windows)]
+const ADMIN_WARNING: [&str; 3] = [
+    "Not running as admin! Port binding issues may occur.",
+    "Windows won't post WM_INPUT messages to a non-admin process while an admin app is in focus, so the overlay might not work when tabbed into an elevated app or game.",
+    "Consider restarting as admin. Setting \"Start with Windows\" will automatically start with admin rights on next boot.",
+];
+
+#[derive(Clone, Default)]
+struct Form {
+    ws_enabled: bool,
+    host: String,
+    port: String,
+    auth_token: String,
+    send_mouse_move: bool,
     whitelist: Vec<String>,
-    dirty: bool,
-    listening: bool,
-    token_visible: bool,
-    autostart: bool,
+    flush_hz: String,
+    cpu_affinity: String,
+    analog_keyboard: String,
+    gamepad_device: String,
     http_enabled: bool,
+    http_port: String,
+    keyboard_device: String,
+    mouse_device: String,
+
+    overlay_enabled: bool,
+    overlay_use_link: bool,
+    overlay_link: String,
+    overlay_json_file: String,
+    overlay_unlocked: bool,
+    overlay_window_mode: bool,
+    overlay_background: String,
+    fps_overlay: String,
+    fps_history: String,
+    fps_pad_background: String,
+    fps_pad_trail: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Field {
+    Host,
+    Port,
+    HttpPort,
+    Token,
+    OverlayLink,
+    OverlayFile,
+    Background,
+    FpsOverlay,
+    FpsHistory,
+    FpsPadBackground,
+    FpsPadTrail,
+    FlushHz,
+    CpuAffinity,
+}
+
+#[derive(Clone, Copy)]
+pub enum Toggle {
+    OverlayEnabled,
+    WsEnabled,
+    UseLink,
+    WindowMode,
+    SendMouseMove,
+}
+
+#[derive(Clone, Copy)]
+pub enum Pick {
+    Keyboard,
+    Mouse,
+    Gamepad,
+    Analog,
+}
+
+#[derive(Clone)]
+pub enum Msg {
+    Tab(usize),
+    HoverTab(Option<usize>),
+    Edit(Field, String),
+    Submit(Field),
+    Toggle(Toggle, bool),
+    Pick(Pick, String),
+    Autostart(bool),
+    HttpEnabled(bool),
+    OverlayUnlocked(bool),
+    ShowToken,
+    CopyToken,
+    RegenerateToken,
+    OpenHttp,
+    AddKey,
+    RemoveKey(usize),
+    Browse,
+    CenterOverlay,
+    PickColor,
+    Hue(f32),
+    Saturation(f32),
+    Brightness(f32),
+    ColorOk,
+    Save,
+    Cancel,
+    ShowClients,
+    CloseDialog,
+    Discard,
+    UpdateNow,
+    UpdateLater,
+    OpenUrl(String),
+}
+
+enum Dialog {
+    None,
+    Clients,
+    Discard,
+    Color { hue: f32, saturation: f32, brightness: f32, hex: String },
+}
+
+#[derive(Default)]
+struct Choices {
+    values: Vec<String>,
+    labels: Vec<String>,
+}
+
+impl Choices {
+    fn push(&mut self, value: &str, label: &str) {
+        self.values.push(value.to_string());
+        self.labels.push(label.to_string());
+    }
+
+    fn label_of(&self, value: &str) -> Option<&String> {
+        let index = self.values.iter().position(|known| known == value)?;
+
+        self.labels.get(index)
+    }
+
+    fn value_of(&self, label: &str) -> Option<&String> {
+        let index = self.labels.iter().position(|known| known == label)?;
+
+        self.values.get(index)
+    }
+}
+
+pub struct SettingsView {
+    original: Config,
+    form: Form,
+    tab: usize,
+    hovered_tab: Option<usize>,
+    dialog: Dialog,
+    autostart: bool,
+    admin: bool,
+    notray: bool,
+    token_visible: bool,
+    listening: bool,
     clients: Vec<String>,
     clients_text: String,
-    notice_until: Option<Instant>,
-    msg_until: Option<Instant>,
+    port_error: Option<String>,
+    notice: Option<(String, Instant)>,
+    msg: Option<(String, bool, Instant)>,
     update_info: Option<UpdateInfo>,
-    updating: bool,
-    notray: bool,
+    update_bar: bool,
+    updating: Option<(u32, String)>,
+    overlay_hz: f64,
+    overlay_footer: &'static str,
+    overlay_error: Option<String>,
+    analog: Choices,
+    gamepads: Choices,
     gamepad_revision: Option<u64>,
     gamepad_poll_at: Option<Instant>,
-    overlay_hz: f64,
+    keyboards: Choices,
+    mice: Choices,
+    warnings: Vec<String>,
+    steamhappy: Option<image::Handle>,
+
+    //debounced otherwise :catSighExplode:
+    pending: Option<Field>,
+    close_now: bool,
 }
 
 impl SettingsView {
-    pub fn open(app: &App, notray: bool) -> Option<Self> {
-        let win = Win::open("Input Overlay - Settings", 720, 456, true, "settings.rml")?;
+    pub fn window() -> iced::window::Settings {
+        ui::window_settings(1045.0, 713.0, (740.0, 520.0), true)
+    }
+
+    pub fn new(app: &App, notray: bool) -> Self {
         let cfg = app.config();
+        let mut analog = Choices::default();
+
+        analog.push("", "Disabled");
+
+        for choice in crate::services::analog::analog_choices() {
+            analog.push(choice.id, &choice.label);
+        }
+
+        crate::services::gamepad::ensure_running();
 
         let mut view = Self {
-            win,
             original: cfg.clone(),
-            whitelist: Vec::new(),
-            dirty: false,
-            listening: false,
-            token_visible: false,
+            form: Form::default(),
+            tab: 0,
+            hovered_tab: None,
+            dialog: Dialog::None,
             autostart: autostart_enabled(),
-            http_enabled: cfg.http_enabled,
+            admin: system::is_admin(),
+            notray,
+            token_visible: false,
+            listening: false,
             clients: Vec::new(),
             clients_text: String::new(),
-            notice_until: None,
-            msg_until: None,
+            port_error: None,
+            notice: None,
+            msg: None,
             update_info: None,
-            updating: false,
-            notray,
+            update_bar: false,
+            updating: None,
+            overlay_hz: 0.0,
+            overlay_footer: "on-screen overlay is off",
+            overlay_error: None,
+            analog,
+            gamepads: Choices::default(),
             gamepad_revision: None,
             gamepad_poll_at: None,
-            overlay_hz: 0.0,
+            keyboards: Choices::default(),
+            mice: Choices::default(),
+            warnings: Vec::new(),
+            steamhappy: ui::picture(STEAMHAPPY_PNG, 96),
+            pending: None,
+            close_now: false,
         };
 
-        win.set_inner_rml(
-            "version-label",
-            &format!("Input Overlay | Version: {VERSION}<br/>(latest)"),
-        );
-        win.set_text("status-version", &format!("v{VERSION}"));
-        view.init_analog_keyboards();
-        crate::services::gamepad::ensure_running();
         view.apply_config(&cfg);
         view.apply_overlay_status(&app.overlay_status);
         view.apply_status(&app.server_status());
-        win.set_checked("autostart", view.autostart);
-
-        #[cfg(windows)]
-        win.set_hidden("cpu-affinity-row", false);
-
-        if !system::is_admin() {
-            win.set_hidden("admin-warning", false);
-            win.set_disabled("autostart", true);
-        }
 
         #[cfg(target_os = "linux")]
-        view.init_linux_devices(&cfg);
+        view.init_linux_devices();
 
         if let Some(info) = &app.update_info {
             view.apply_update_info(info);
         }
 
-        Some(view)
+        view
     }
 
+    pub fn wants_close(&self) -> bool {
+        self.close_now
+    }
+
+    pub fn close_requested(&mut self, app: &mut App) {
+        self.request_close(app);
+    }
+
+    pub fn closed(&mut self, app: &mut App) {
+        self.close(app);
+    }
+
+    //whitelist
+    pub fn listening(&self) -> bool {
+        self.listening
+    }
+
+    pub fn listened(&mut self, name: Option<&str>) {
+        if let Some(name) = name {
+            self.add_to_whitelist(name);
+        }
+
+        self.listening = false;
+    }
+
+    pub fn update(&mut self, msg: Msg, app: &mut App) -> Task<Msg> {
+        // typing into another input or clicking away
+        if let Some(field) = self.pending {
+            let stays = matches!(&msg, Msg::Edit(edited, _) if *edited == field) || matches!(msg, Msg::HoverTab(_));
+
+            if !stays {
+                self.pending = None;
+                self.field_left(field, app);
+            }
+        }
+
+        match msg {
+            Msg::Tab(tab) => self.tab = tab,
+            Msg::HoverTab(tab) => self.hovered_tab = tab,
+
+            Msg::Edit(field, value) => {
+                if matches!(field, Field::Host | Field::Port | Field::HttpPort) {
+                    self.pending = Some(field);
+                }
+
+                *self.text_mut(field) = value;
+            }
+
+            Msg::Submit(field) => {
+                if matches!(field, Field::Host | Field::Port | Field::HttpPort) {
+                    self.field_left(field, app);
+                }
+            }
+
+            Msg::Toggle(toggle, value) => {
+                let form = &mut self.form;
+
+                let target = match toggle {
+                    Toggle::OverlayEnabled => &mut form.overlay_enabled,
+                    Toggle::WsEnabled => &mut form.ws_enabled,
+                    Toggle::UseLink => &mut form.overlay_use_link,
+                    Toggle::WindowMode => &mut form.overlay_window_mode,
+                    Toggle::SendMouseMove => &mut form.send_mouse_move,
+                };
+
+                *target = value;
+            }
+
+            Msg::Pick(pick, label) => {
+                let (choices, target) = match pick {
+                    Pick::Keyboard => (&self.keyboards, &mut self.form.keyboard_device),
+                    Pick::Mouse => (&self.mice, &mut self.form.mouse_device),
+                    Pick::Gamepad => (&self.gamepads, &mut self.form.gamepad_device),
+                    Pick::Analog => (&self.analog, &mut self.form.analog_keyboard),
+                };
+
+                if let Some(value) = choices.value_of(&label) {
+                    *target = value.clone();
+                }
+            }
+
+            Msg::Autostart(enabled) => {
+                self.autostart = enabled;
+                set_autostart(enabled, self.notray);
+            }
+
+            Msg::HttpEnabled(enabled) => {
+                self.form.http_enabled = enabled;
+                self.toggle_http(app);
+            }
+
+            Msg::OverlayUnlocked(unlocked) => {
+                self.form.overlay_unlocked = unlocked;
+                self.set_overlay_unlocked(app, unlocked);
+            }
+
+            Msg::ShowToken => self.token_visible = !self.token_visible,
+
+            Msg::CopyToken => {
+                self.show_msg("token copied", false);
+
+                return iced::clipboard::write(self.form.auth_token.trim().to_string());
+            }
+
+            Msg::RegenerateToken => self.regenerate_token(),
+            Msg::OpenHttp => self.open_http(),
+            Msg::AddKey => self.listening = !self.listening,
+
+            Msg::RemoveKey(index) => {
+                if index < self.form.whitelist.len() {
+                    self.form.whitelist.remove(index);
+                }
+            }
+
+            Msg::Browse => app.pick_overlay_file(),
+            Msg::CenterOverlay => app.center_overlay(),
+            Msg::PickColor => self.open_color_picker(),
+
+            Msg::Hue(value) => self.move_color(|hue, _, _| *hue = value),
+            Msg::Saturation(value) => self.move_color(|_, saturation, _| *saturation = value),
+            Msg::Brightness(value) => self.move_color(|_, _, brightness| *brightness = value),
+
+            Msg::ColorOk => {
+                if let Dialog::Color { hex, .. } = &self.dialog {
+                    self.form.overlay_background = hex.clone();
+                }
+
+                self.dialog = Dialog::None;
+            }
+
+            Msg::Save => self.save(app),
+            Msg::Cancel => self.request_close(app),
+            Msg::ShowClients if !self.clients.is_empty() => self.dialog = Dialog::Clients,
+            Msg::ShowClients => {}
+            Msg::CloseDialog => self.dialog = Dialog::None,
+            Msg::Discard => self.discard(app),
+
+            Msg::UpdateNow => {
+                if let Some(info) = self.update_info.clone() {
+                    self.updating = Some((0, "starting...".into()));
+                    app.apply_update(&info);
+                }
+            }
+
+            Msg::UpdateLater => self.update_bar = false,
+            Msg::OpenUrl(url) => open_url(&url),
+        }
+
+        Task::none()
+    }
+
+    fn text_mut(&mut self, field: Field) -> &mut String {
+        let form = &mut self.form;
+
+        match field {
+            Field::Host => &mut form.host,
+            Field::Port => &mut form.port,
+            Field::HttpPort => &mut form.http_port,
+            Field::Token => &mut form.auth_token,
+            Field::OverlayLink => &mut form.overlay_link,
+            Field::OverlayFile => &mut form.overlay_json_file,
+            Field::Background => &mut form.overlay_background,
+            Field::FpsOverlay => &mut form.fps_overlay,
+            Field::FpsHistory => &mut form.fps_history,
+            Field::FpsPadBackground => &mut form.fps_pad_background,
+            Field::FpsPadTrail => &mut form.fps_pad_trail,
+            Field::FlushHz => &mut form.flush_hz,
+            Field::CpuAffinity => &mut form.cpu_affinity,
+        }
+    }
+
+    //app events--------------------------------------------------------------------
+
+    pub fn update_progress(&mut self, percent: u32, status: &str) {
+        if self.updating.is_some() {
+            self.updating = Some((percent, status.to_string()));
+        }
+    }
+
+    pub fn update_failed(&mut self, err: &str) {
+        if self.updating.take().is_some() {
+            self.show_msg(&format!("update failed: {err}"), true);
+        }
+    }
+
+    pub fn overlay_file_picked(&mut self, path: &std::path::Path) {
+        self.form.overlay_json_file = path.to_string_lossy().into_owned();
+    }
+
+    pub fn overlay_resized(&mut self, width: u32, height: u32) {
+        self.original.overlay.resolution = format!("{width}x{height}");
+    }
+
+    pub fn overlay_moved(&mut self, x: i32, y: i32) {
+        self.original.overlay.x = x;
+        self.original.overlay.y = y;
+    }
+
+    //turned on or off from the tray or window doid
+    pub fn overlay_toggled(&mut self, enabled: bool) {
+        self.form.overlay_enabled = enabled;
+        self.original.overlay.enabled = enabled;
+    }
+
+    //unlocked or locked from the tray
+    pub fn overlay_lock_toggled(&mut self, unlocked: bool) {
+        self.form.overlay_unlocked = unlocked;
+        self.original.overlay.locked = !unlocked;
+    }
+
+    pub fn ws_toggled(&mut self, enabled: bool) {
+        self.form.ws_enabled = enabled;
+        self.original.ws_enabled = enabled;
+    }
+
+    pub fn tick(&mut self, now: Instant) {
+        if self.notice.as_ref().is_some_and(|(_, until)| now >= *until) {
+            self.notice = None;
+        }
+
+        if self.msg.as_ref().is_some_and(|(_, _, until)| now >= *until) {
+            self.msg = None;
+        }
+
+        if self.gamepad_poll_at.is_some_and(|deadline| now >= deadline) {
+            if Some(crate::services::gamepad::devices().0) != self.gamepad_revision {
+                let current = self.form.gamepad_device.clone();
+
+                self.refresh_gamepads(&current);
+            } else {
+                self.gamepad_poll_at = Some(now + Duration::from_secs(1));
+            }
+        }
+    }
+
+    //color picker-------------------------------------------------------------------
+
+    fn open_color_picker(&mut self) {
+        let color = crate::onscreen::parse_background(&self.form.overlay_background).to_color_u8();
+        let (hue, saturation, brightness) = rgb_to_hsv(color.red(), color.green(), color.blue());
+
+        self.dialog = Dialog::Color {
+            hue,
+            saturation,
+            brightness,
+            hex: hex_color(hsv_to_rgb(hue, saturation, brightness)),
+        };
+    }
+
+    fn move_color(&mut self, change: impl FnOnce(&mut f32, &mut f32, &mut f32)) {
+        if let Dialog::Color { hue, saturation, brightness, hex } = &mut self.dialog {
+            change(hue, saturation, brightness);
+            *hex = hex_color(hsv_to_rgb(*hue, *saturation, *brightness));
+        }
+    }
+
+    //config-----------------------------------------------------------------
+
     fn apply_config(&mut self, cfg: &Config) {
-        let w = self.win;
+        let overlay = &cfg.overlay;
 
         self.original = cfg.clone();
-        w.set_checked("ws-enabled", cfg.ws_enabled);
-        w.set_value("host", &cfg.host);
-        w.set_value("port", &cfg.port.to_string());
-        w.set_value("auth-token", &cfg.auth_token);
-        w.set_value("auth-token-shown", &cfg.auth_token);
-        w.set_checked("send-mouse-move", cfg.send_mouse_move);
-        w.set_value("flush-hz", &cfg.flush_hz.to_string());
 
-        w.set_value(
-            "cpu-affinity",
-            &cfg.cpu_affinity
-                .iter()
-                .map(u32::to_string)
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
+        self.form = Form {
+            ws_enabled: cfg.ws_enabled,
+            host: cfg.host.clone(),
+            port: cfg.port.to_string(),
+            auth_token: cfg.auth_token.clone(),
+            send_mouse_move: cfg.send_mouse_move,
+            whitelist: cfg.key_whitelist.clone(),
+            flush_hz: cfg.flush_hz.to_string(),
+            cpu_affinity: cfg.cpu_affinity.iter().map(u32::to_string).collect::<Vec<_>>().join(", "),
+            analog_keyboard: cfg.analog_keyboard.clone(),
+            gamepad_device: cfg.gamepad_device.clone(),
+            http_enabled: cfg.http_enabled,
+            http_port: cfg.http_port.to_string(),
+            keyboard_device: cfg.linux_evdev_keyboard_device.clone(),
+            mouse_device: cfg.linux_raw_mouse_device.clone(),
 
-        w.set_value("analog-keyboard", &cfg.analog_keyboard);
-        w.set_checked("http-enabled", cfg.http_enabled);
-        w.set_value("http-host", &cfg.host);
-        w.set_value("http-port", &cfg.http_port.to_string());
-        self.http_enabled = cfg.http_enabled;
-        self.apply_http_enabled(cfg.http_enabled);
-        w.set_value("kbd-device", &cfg.linux_evdev_keyboard_device);
-        w.set_value("mouse-device", &cfg.linux_raw_mouse_device);
+            overlay_enabled: overlay.enabled,
+            overlay_use_link: overlay.use_link,
+            overlay_link: overlay.link.clone(),
+            overlay_json_file: overlay.json_file.clone(),
+            overlay_unlocked: !overlay.locked,
+            overlay_window_mode: overlay.window_mode,
+            overlay_background: overlay.background.clone(),
+            fps_overlay: overlay.fps_cap_overlay.to_string(),
+            fps_history: overlay.fps_cap_history.to_string(),
+            fps_pad_background: overlay.fps_cap_pad_background.to_string(),
+            fps_pad_trail: overlay.fps_cap_pad_trail.to_string(),
+        };
+
         self.refresh_gamepads(&cfg.gamepad_device);
-        self.apply_overlay_config(&cfg.overlay);
-        self.whitelist = cfg.key_whitelist.clone();
-        self.render_key_list();
-        self.set_dirty(false);
     }
 
     fn read_config(&self) -> Config {
-        let w = self.win;
-        let host = w.value("host").trim().to_string();
-        let cpu = w.value("cpu-affinity");
+        let form = &self.form;
 
         Config {
-            ws_enabled: w.checked("ws-enabled"),
-            host: if host.is_empty() {
-                "localhost".into()
-            } else {
-                host
-            },
-            port: w.value("port").trim().parse().unwrap_or(4455),
-            auth_token: w.value(self.token_field()).trim().to_string(),
-            send_mouse_move: w.checked("send-mouse-move"),
-            key_whitelist: self.whitelist.clone(),
-            analog_keyboard: w.value("analog-keyboard"),
-            gamepad_device: w.value("gamepad-device"),
-            http_enabled: w.checked("http-enabled"),
-            http_port: w.value("http-port").trim().parse().unwrap_or(4456),
-            flush_hz: w.value("flush-hz").trim().parse().unwrap_or(125),
-            cpu_affinity: cpu
-                .split(',')
-                .filter_map(|part| part.trim().parse().ok())
-                .collect(),
+            ws_enabled: form.ws_enabled,
+            host: host_or_default(&form.host),
+            port: form.port.trim().parse().unwrap_or(4455),
+            auth_token: form.auth_token.trim().to_string(),
+            send_mouse_move: form.send_mouse_move,
+            key_whitelist: form.whitelist.clone(),
+            analog_keyboard: form.analog_keyboard.clone(),
+            gamepad_device: form.gamepad_device.clone(),
+            http_enabled: form.http_enabled,
+            http_port: form.http_port.trim().parse().unwrap_or(4456),
+            flush_hz: form.flush_hz.trim().parse().unwrap_or(125),
+            cpu_affinity: form.cpu_affinity.split(',').filter_map(|part| part.trim().parse().ok()).collect(),
             raw_mouse_min_delta: self.original.raw_mouse_min_delta,
 
             #[cfg(target_os = "linux")]
-            linux_evdev_keyboard_device: w.value("kbd-device"),
+            linux_evdev_keyboard_device: form.keyboard_device.clone(),
 
             #[cfg(not(target_os = "linux"))]
             linux_evdev_keyboard_device: self.original.linux_evdev_keyboard_device.clone(),
 
             #[cfg(target_os = "linux")]
-            linux_raw_mouse_device: w.value("mouse-device"),
+            linux_raw_mouse_device: form.mouse_device.clone(),
 
             #[cfg(not(target_os = "linux"))]
             linux_raw_mouse_device: self.original.linux_raw_mouse_device.clone(),
@@ -181,68 +591,17 @@ impl SettingsView {
         }
     }
 
-    //overlay tab-----------------------------------------------------------------------
-    fn apply_overlay_config(&self, overlay: &OverlayConfig) {
-        let w = self.win;
-
-        w.set_checked("overlay-enabled", overlay.enabled);
-        w.set_checked("overlay-use-link", overlay.use_link);
-        w.set_value("overlay-json-file", &overlay.json_file);
-        w.set_value("overlay-link", &overlay.link);
-        w.set_checked("overlay-unlocked", !overlay.locked);
-        w.set_checked("overlay-window-mode", overlay.window_mode);
-        w.set_value("overlay-background", &overlay.background);
-        self.apply_overlay_window_mode(overlay.window_mode);
-        self.apply_background_swatch(&overlay.background);
-        w.set_value("overlay-fps-overlay", &overlay.fps_cap_overlay.to_string());
-        w.set_value(
-            "overlay-fps-pad-bg",
-            &overlay.fps_cap_pad_background.to_string(),
-        );
-        w.set_value(
-            "overlay-fps-pad-trail",
-            &overlay.fps_cap_pad_trail.to_string(),
-        );
-        w.set_value("overlay-fps-history", &overlay.fps_cap_history.to_string());
-        self.apply_overlay_source_rows(overlay.use_link);
-    }
-
-    fn apply_overlay_window_mode(&self, window_mode: bool) {
-        self.win.set_hidden("overlay-unlock-group", window_mode);
-        self.win.set_hidden("overlay-background-row", !window_mode);
-    }
-
-    fn apply_background_swatch(&self, background: &str) {
-        let color = crate::onscreen::parse_background(background).to_color_u8();
-
-        self.win.set_property(
-            "overlay-background-swatch",
-            "background-color",
-            &format!(
-                "#{:02x}{:02x}{:02x}",
-                color.red(),
-                color.green(),
-                color.blue()
-            ),
-        );
-    }
-
-    fn apply_overlay_source_rows(&self, use_link: bool) {
-        self.win.set_hidden("overlay-file-row", use_link);
-        self.win.set_hidden("overlay-link-row", !use_link);
-    }
-
     fn read_overlay_config(&self) -> OverlayConfig {
-        let w = self.win;
+        let form = &self.form;
         let original = &self.original.overlay;
-        let parse_cap =
-            |id: &str, fallback: u32| w.value(id).trim().parse::<u32>().unwrap_or(fallback);
+        let parse_cap = |text: &str| text.trim().parse::<u32>().unwrap_or(0);
+        let background = form.overlay_background.trim().to_string();
 
         OverlayConfig {
-            enabled: w.checked("overlay-enabled"),
-            use_link: w.checked("overlay-use-link"),
-            link: w.value("overlay-link").trim().to_string(),
-            json_file: w.value("overlay-json-file").trim().to_string(),
+            enabled: form.overlay_enabled,
+            use_link: form.overlay_use_link,
+            link: form.overlay_link.trim().to_string(),
+            json_file: form.overlay_json_file.trim().to_string(),
 
             //follow the window, moved and resized on screen
             resolution: original.resolution.clone(),
@@ -251,163 +610,148 @@ impl SettingsView {
 
             //applied live from the checkbox
             locked: original.locked,
-            window_mode: w.checked("overlay-window-mode"),
+            window_mode: form.overlay_window_mode,
 
-            background: {
-                let background = w.value("overlay-background").trim().to_string();
-
-                if background.is_empty() {
-                    OverlayConfig::default().background
-                } else {
-                    background
-                }
+            background: if background.is_empty() {
+                OverlayConfig::default().background
+            } else {
+                background
             },
 
-            fps_cap_overlay: parse_cap("overlay-fps-overlay", 0),
-            fps_cap_pad_background: parse_cap("overlay-fps-pad-bg", 0),
-            fps_cap_pad_trail: parse_cap("overlay-fps-pad-trail", 0),
-            fps_cap_history: parse_cap("overlay-fps-history", 0),
+            fps_cap_overlay: parse_cap(&form.fps_overlay),
+            fps_cap_pad_background: parse_cap(&form.fps_pad_background),
+            fps_cap_pad_trail: parse_cap(&form.fps_pad_trail),
+            fps_cap_history: parse_cap(&form.fps_history),
         }
     }
 
-    pub fn apply_overlay_status(&mut self, status: &OverlayStatus) {
-        let w = self.win;
+    fn dirty(&self) -> bool {
+        let mut original = self.original.clone();
 
-        let footer = match (&status.error, status.running) {
+        original.host = host_or_default(&original.host);
+
+        !configs_equal(&self.read_config(), &original)
+    }
+
+    //status-----------------------------------------------------------
+
+    pub fn apply_status(&mut self, status: &ServerStatus) {
+        self.port_error = if status.running || status.disabled {
+            None
+        } else {
+            Some(match status.bind_error.as_deref() {
+                Some("inuse") => format!("Port {} is already in use - try a different port", status.port),
+                Some("denied") => format!("Access to {}:{} was denied", status.host, status.port),
+                _ => format!("Could not bind to {}:{}", status.host, status.port),
+            })
+        };
+
+        self.clients = status.clients.clone();
+
+        self.clients_text = match self.clients.len() {
+            _ if status.disabled => "websocket server is off".into(),
+            0 => "no clients connected".into(),
+            1 => "1 client connected".into(),
+            count => format!("{count} clients connected"),
+        };
+    }
+
+    pub fn apply_overlay_status(&mut self, status: &OverlayStatus) {
+        self.overlay_footer = match (&status.error, status.running) {
             (Some(_), _) => "on-screen overlay: ERROR",
             (None, true) => "on-screen overlay is on",
             (None, false) => "on-screen overlay is off",
         };
 
-        w.set_text("overlay-status", footer);
-        w.set_class("overlay-status", "overlay-error", status.error.is_some());
-
-        match &status.error {
-            Some(err) => {
-                w.set_text("overlay-error", &format!("overlay error: {err}"));
-                w.set_hidden("overlay-error", false);
-            }
-
-            None => w.set_hidden("overlay-error", true),
-        }
+        self.overlay_error = status.error.as_ref().map(|err| format!("overlay error: {err}"));
 
         if status.running {
             self.overlay_hz = status.refresh_hz;
         }
-
-        let note = if self.overlay_hz > 0.0 {
-            format!("0 = the monitor's refresh rate ({:.0} Hz, also the max)", self.overlay_hz)
-        } else {
-            "0 = the monitor's refresh rate (also the max)"
-                .to_string()
-        };
-
-        w.set_text("overlay-fps-note", &note);
     }
 
-    pub fn overlay_file_picked(&mut self, path: &std::path::Path) {
-        self.win
-            .set_value("overlay-json-file", &path.to_string_lossy());
-        self.refresh_dirty();
-    }
-
-    //colour picker------------------------------------------------------------------
-    fn open_color_picker(&self) {
-        let color =
-            crate::onscreen::parse_background(&self.win.value("overlay-background")).to_color_u8();
-        let (hue, saturation, brightness) = rgb_to_hsv(color.red(), color.green(), color.blue());
-
-        self.win.set_value("color-hue", &format!("{hue:.0}"));
-        self.win
-            .set_value("color-saturation", &format!("{:.0}", saturation * 100.0));
-        self.win
-            .set_value("color-brightness", &format!("{:.0}", brightness * 100.0));
-        self.color_from_sliders();
-        self.win.set_hidden("color-modal", false);
-    }
-
-    fn picker_value(&self, id: &str) -> f64 {
-        self.win.value(id).trim().parse().unwrap_or(0.0)
-    }
-
-    //the sliders changed
-    fn color_from_sliders(&self) {
-        let w = self.win;
-        let hue = self.picker_value("color-hue");
-        let saturation = self.picker_value("color-saturation") / 100.0;
-        let brightness = self.picker_value("color-brightness") / 100.0;
-
-        let hex = hex_color(hsv_to_rgb(hue, saturation, brightness));
-        let unsaturated = hex_color(hsv_to_rgb(hue, 0.0, brightness));
-        let saturated = hex_color(hsv_to_rgb(hue, 1.0, brightness));
-        let brightest = hex_color(hsv_to_rgb(hue, saturation, 1.0));
-
-        w.set_property("color-preview", "background-color", &hex);
-        w.set_property(
-            "color-saturation",
-            "decorator",
-            &format!("linear-gradient(90deg, {unsaturated}, {saturated})"),
-        );
-        w.set_property(
-            "color-brightness",
-            "decorator",
-            &format!("linear-gradient(90deg, #000000, {brightest})"),
-        );
-        w.set_value("color-hex", &hex);
-    }
-
-    fn color_from_hex(&self) {
-        let text = self.win.value("color-hex");
-        let digits = text.trim().trim_start_matches('#');
-
-        if digits.len() != 6 || !digits.chars().all(|ch| ch.is_ascii_hexdigit()) {
+    pub fn apply_update_info(&mut self, info: &UpdateInfo) {
+        if self.update_info.as_ref().is_some_and(|known| known.version == info.version) {
             return;
         }
 
-        let color = crate::onscreen::parse_background(&text).to_color_u8();
-        let (hue, saturation, brightness) = rgb_to_hsv(color.red(), color.green(), color.blue());
-
-        self.win.set_value("color-hue", &format!("{hue:.0}"));
-        self.win
-            .set_value("color-saturation", &format!("{:.0}", saturation * 100.0));
-        self.win
-            .set_value("color-brightness", &format!("{:.0}", brightness * 100.0));
-        self.color_from_sliders();
+        self.update_info = Some(info.clone());
+        self.update_bar = true;
     }
 
-    fn apply_picked_color(&mut self) {
-        let hex = self.win.value("color-hex");
+    fn refresh_gamepads(&mut self, selected: &str) {
+        use crate::services::gamepad::{devices, ALL_GAMEPADS};
 
-        self.win.set_value("overlay-background", &hex);
-        self.apply_background_swatch(&hex);
-        self.win.set_hidden("color-modal", true);
-        self.refresh_dirty();
+        let (revision, list) = devices();
+        let mut gamepads = Choices::default();
+
+        self.gamepad_revision = Some(revision);
+        self.gamepad_poll_at = Some(Instant::now() + Duration::from_secs(1));
+        gamepads.push("", "Disabled");
+        gamepads.push(ALL_GAMEPADS, "All gamepads");
+
+        for pad in &list {
+            let suffix = pad
+                .id
+                .split_once('#')
+                .map(|(_, number)| format!(" ({number})"))
+                .unwrap_or_default();
+
+            gamepads.push(&pad.id, &format!("{}{suffix}", pad.name));
+        }
+
+        let known = selected.is_empty() || selected == ALL_GAMEPADS || list.iter().any(|pad| pad.id == selected);
+
+        if !known {
+            gamepads.push(selected, "Saved gamepad (not connected)");
+        }
+
+        self.gamepads = gamepads;
     }
 
-    pub fn overlay_resized(&mut self, width: u32, height: u32) {
-        self.original.overlay.resolution = format!("{width}x{height}");
+    #[cfg(target_os = "linux")]
+    fn init_linux_devices(&mut self) {
+        use crate::services::linux::evdev_input;
+
+        for (choices, devices) in [
+            (&mut self.keyboards, evdev_input::enum_keyboards()),
+            (&mut self.mice, evdev_input::enum_mice()),
+        ] {
+            choices.push("", "Auto-detect");
+
+            for (path, name) in devices {
+                choices.push(&path, &name);
+            }
+        }
+
+        self.warnings = evdev_input::check_permissions();
     }
 
-    //turned on or off from the tray or window doid
-    pub fn overlay_toggled(&mut self, enabled: bool) {
-        self.win.set_checked("overlay-enabled", enabled);
-        self.original.overlay.enabled = enabled;
+    //msgs----------------------------------------------------------------------
+
+    fn show_msg(&mut self, text: &str, is_error: bool) {
+        self.msg = Some((text.to_string(), is_error, Instant::now() + Duration::from_secs(3)));
     }
 
-    //unlocked or locked from the tray
-    pub fn overlay_lock_toggled(&mut self, unlocked: bool) {
-        self.win.set_checked("overlay-unlocked", unlocked);
-        self.original.overlay.locked = !unlocked;
+    fn notice(&mut self, text: String) {
+        self.notice = Some((text, Instant::now() + Duration::from_secs(5)));
     }
 
-    pub fn ws_toggled(&mut self, enabled: bool) {
-        self.win.set_checked("ws-enabled", enabled);
-        self.original.ws_enabled = enabled;
+    fn request_close(&mut self, app: &mut App) {
+        if self.dirty() {
+            self.dialog = Dialog::Discard;
+        } else {
+            self.close_now = true;
+        }
+
+        let _ = app;
     }
 
-    pub fn overlay_moved(&mut self, x: i32, y: i32) {
-        self.original.overlay.x = x;
-        self.original.overlay.y = y;
+    fn close(&mut self, app: &mut App) {
+        if self.form.overlay_unlocked {
+            self.form.overlay_unlocked = false;
+            self.set_overlay_unlocked(app, false);
+        }
     }
 
     fn set_overlay_unlocked(&mut self, app: &mut App, unlocked: bool) {
@@ -418,657 +762,647 @@ impl SettingsView {
         self.original.overlay.locked = !unlocked;
     }
 
-    fn close(&mut self, app: &mut App) {
-        if self.win.checked("overlay-unlocked") {
-            self.win.set_checked("overlay-unlocked", false);
-            self.set_overlay_unlocked(app, false);
-        }
+    fn field_left(&mut self, field: Field, app: &mut App) {
+        match field {
+            Field::Host => {
+                let host = host_or_default(&self.form.host);
 
-        self.win.close();
-    }
+                self.apply_bind_if_valid(app, format!("host changed to: {host}"));
+            }
 
-    fn refresh_dirty(&mut self) {
-        let current = self.read_config();
-        let mut original = self.original.clone();
+            Field::Port => {
+                let port = self.form.port.clone();
 
-        original.host = if original.host.trim().is_empty() {
-            "localhost".into()
-        } else {
-            original.host.trim().into()
-        };
+                self.apply_bind_if_valid(app, format!("port changed to: {port}"));
+            }
 
-        let dirty = !configs_equal(&current, &original);
+            Field::HttpPort => {
+                if let Ok(port) = self.form.http_port.trim().parse::<u16>() {
+                    if port >= 1 {
+                        self.notice(format!("http port changed to: {port}"));
 
-        self.set_dirty(dirty);
-    }
+                        let host = host_or_default(&self.form.host);
+                        let _ = app.toggle_http(self.form.http_enabled, &host, port);
+                    }
+                }
+            }
 
-    fn set_dirty(&mut self, dirty: bool) {
-        self.dirty = dirty;
-
-        let w = self.win;
-
-        w.set_class("save-btn", "dirty", dirty);
-        w.set_text("save-btn", if dirty { "\u{25CF} Save" } else { "Save" });
-
-        if self.msg_until.is_none() {
-            self.show_dirty_msg();
-        }
-    }
-
-    fn show_dirty_msg(&self) {
-        let w = self.win;
-
-        w.remove_property("save-msg", "color");
-        w.set_class("save-msg", "dirty-msg", self.dirty);
-        w.set_text(
-            "save-msg",
-            if self.dirty {
-                "you have unsaved changes pending"
-            } else {
-                ""
-            },
-        );
-    }
-
-    fn show_msg(&mut self, text: &str, is_error: bool) {
-        let w = self.win;
-
-        w.set_class("save-msg", "dirty-msg", false);
-        w.set_text("save-msg", text);
-        w.set_property(
-            "save-msg",
-            "color",
-            if is_error { "#bf5e5e" } else { "#003c74" },
-        );
-        self.msg_until = Some(Instant::now() + Duration::from_secs(3));
-    }
-
-    fn notice(&mut self, text: &str) {
-        self.win.set_text("clients-count", text);
-        self.notice_until = Some(Instant::now() + Duration::from_secs(5));
-    }
-
-    pub fn apply_status(&mut self, status: &ServerStatus) {
-        let w = self.win;
-
-        if status.running || status.disabled {
-            w.set_hidden("port-error", true);
-        } else {
-            let text = match status.bind_error.as_deref() {
-                Some("inuse") => format!(
-                    "Port {} is already in use - try addr different port",
-                    status.port
-                ),
-                Some("denied") => format!("Access to {}:{} was denied", status.host, status.port),
-                _ => format!("Could not bind to {}:{}", status.host, status.port),
-            };
-
-            w.set_text("port-error", &text);
-            w.set_hidden("port-error", false);
-        }
-
-        self.clients = status.clients.clone();
-
-        let count = self.clients.len();
-
-        self.clients_text = match count {
-            _ if status.disabled => "websocket server is off".into(),
-            0 => "no clients connected".into(),
-            1 => "1 client connected".into(),
-            _ => format!("{count} clients connected"),
-        };
-
-        w.set_class("clients-count", "has-clients", count > 0);
-
-        let items: String = self
-            .clients
-            .iter()
-            .map(|addr| format!("<li>{}</li>", escape(addr)))
-            .collect();
-
-        w.set_inner_rml("clients-list", &items);
-
-        if self.notice_until.is_none() {
-            w.set_text("clients-count", &self.clients_text);
-        }
-    }
-
-    fn render_key_list(&self) {
-        let rml = if self.whitelist.is_empty() {
-            "<span class=\"key-empty\">all keys allowed</span>".to_string()
-        } else {
-            self.whitelist
-                .iter()
-                .enumerate()
-                .map(|(i, key)| {
-                    format!(
-                        "<button class=\"key-tag\" id=\"key-tag-{i}\">{}</button>",
-                        escape(&key.to_uppercase())
-                    )
-                })
-                .collect()
-        };
-
-        self.win.set_inner_rml("key-list", &rml);
-    }
-
-    fn add_to_whitelist(&mut self, name: &str) {
-        if !self.whitelist.iter().any(|key| key == name) {
-            self.whitelist.push(name.to_string());
-            self.render_key_list();
-            self.refresh_dirty();
-        }
-    }
-
-    fn set_listening(&mut self, listening: bool) {
-        self.listening = listening;
-        self.win.set_text(
-            "add-key-btn",
-            if listening { "LISTENING..." } else { "ADD KEY" },
-        );
-        self.win.set_class("add-key-btn", "listening", listening);
-
-        if listening {
-            self.win.blur();
-        }
-    }
-
-    fn token_field(&self) -> &'static str {
-        if self.token_visible {
-            "auth-token-shown"
-        } else {
-            "auth-token"
-        }
-    }
-
-    fn apply_http_enabled(&self, enabled: bool) {
-        for id in ["http-host", "http-port", "open-http-btn"] {
-            self.win.set_disabled(id, !enabled);
-        }
-    }
-
-    fn select_tab(&self, tab: &str) {
-        for name in TABS {
-            self.win.set_attr(
-                &format!("tab-btn-{name}"),
-                "aria-selected",
-                if name == tab { "true" } else { "false" },
-            );
-            self.win.set_hidden(&format!("tab-{name}"), name != tab);
+            _ => {}
         }
     }
 
     fn apply_bind_if_valid(&mut self, app: &mut App, notice: String) {
-        let host = self.win.value("host").trim().to_string();
-        let host = if host.is_empty() {
-            "localhost".to_string()
-        } else {
-            host
-        };
+        let host = host_or_default(&self.form.host);
 
-        if let Ok(port) = self.win.value("port").trim().parse::<u16>() {
+        if let Ok(port) = self.form.port.trim().parse::<u16>() {
             if port >= 1 {
-                self.notice(&notice);
+                self.notice(notice);
                 app.apply_bind(host, port);
             }
         }
     }
 
-    fn request_close(&mut self, app: &mut App) {
-        if self.dirty {
-            self.win.set_hidden("discard-modal", false);
-        } else {
-            self.close(app);
+    fn toggle_http(&mut self, app: &mut App) {
+        let enabled = self.form.http_enabled;
+        let host = host_or_default(&self.form.host);
+        let port = self.form.http_port.trim().parse().unwrap_or(4456);
+
+        if let Err(e) = app.toggle_http(enabled, &host, port) {
+            self.show_msg(&e, true);
         }
+
+        self.original.http_enabled = enabled;
+        self.original.http_port = port;
+    }
+
+    fn save(&mut self, app: &mut App) {
+        match app.save_config(self.read_config()) {
+            Ok(()) => {
+                self.original = app.config();
+                self.show_msg("settings saved", false);
+            }
+
+            Err(e) => self.show_msg(&e, true),
+        }
+    }
+
+    fn discard(&mut self, app: &mut App) {
+        let original = self.original.clone();
+
+        app.apply_bind(original.host.clone(), original.port);
+        self.apply_config(&original);
+        self.dialog = Dialog::None;
+        self.close_now = true;
     }
 
     fn regenerate_token(&mut self) {
         use rand::Rng;
 
         let mut rng = rand::thread_rng();
-        let token: String = (0..32)
-            .map(|_| TOKEN_CHARS[rng.gen_range(0..TOKEN_CHARS.len())] as char)
-            .collect();
 
-        self.win.set_value("auth-token", &token);
-        self.win.set_value("auth-token-shown", &token);
-        self.refresh_dirty();
+        self.form.auth_token = (0..32).map(|_| TOKEN_CHARS[rng.gen_range(0..TOKEN_CHARS.len())] as char).collect();
     }
 
-    pub fn apply_update_info(&mut self, info: &UpdateInfo) {
-        if self
-            .update_info
-            .as_ref()
-            .is_some_and(|i| i.version == info.version)
-        {
-            return;
-        }
+    fn open_http(&self) {
+        let host = self.form.host.trim();
 
-        self.update_info = Some(info.clone());
+        //browser needs actual address
+        let host = match host {
+            "" => "localhost".to_string(),
 
-        let w = self.win;
+            "0.0.0.0" | "::" | "[::]" => system::local_ipv4()
+                .map(|ip| ip.to_string())
+                .unwrap_or_else(|| "localhost".to_string()),
 
-        w.set_text(
-            "update-text",
-            &format!("update available: v{}", info.version),
-        );
-        w.set_hidden("update-bar", false);
+            _ => host.to_string(),
+        };
 
-        w.set_inner_rml(
-            "version-label",
+        let port = self.form.http_port.trim().parse::<u16>().unwrap_or(4456);
 
-            &format!(
-                "Input Overlay | Version: {VERSION}<br/><a class=\"accent-link\" id=\"update-version-link\">\u{2192} v{} available</a>",
-                escape(&info.version)
-            ),
-        );
+        open_url(&format!("http://{host}:{port}"));
     }
 
-    pub fn update_progress(&mut self, percent: u32, status: &str) {
-        if self.updating {
-            self.win
-                .set_attr("update-progress-fill", "value", &percent.to_string());
-            self.win.set_text("update-progress-status", status);
+    fn add_to_whitelist(&mut self, name: &str) {
+        if !self.form.whitelist.iter().any(|key| key == name) {
+            self.form.whitelist.push(name.to_string());
         }
     }
 
-    pub fn update_failed(&mut self, err: &str) {
-        if self.updating {
-            self.updating = false;
-            self.win.set_hidden("update-progress-modal", true);
-            self.show_msg(&format!("update failed: {err}"), true);
-        }
-    }
+    //window----------------------------------------------------------------------
 
-    fn refresh_gamepads(&mut self, selected: &str) {
-        use crate::services::gamepad::{devices, ALL_GAMEPADS};
+    pub fn view(&self) -> Element<'_, Msg> {
+        let mut notices = column![].spacing(6);
 
-        let w = self.win;
-        let (revision, list) = devices();
-
-        self.gamepad_revision = Some(revision);
-        self.gamepad_poll_at = Some(Instant::now() + Duration::from_secs(1));
-
-        w.select_clear("gamepad-device");
-        w.select_add("gamepad-device", "Disabled", "");
-        w.select_add("gamepad-device", "All gamepads", ALL_GAMEPADS);
-
-        for pad in &list {
-            let suffix = pad
-                .id
-                .split_once('#')
-                .map(|(_, number)| format!(" ({number})"))
-                .unwrap_or_default();
-
-            w.select_add("gamepad-device", &format!("{}{suffix}", pad.name), &pad.id);
+        if let Some(bar) = self.update_bar() {
+            notices = notices.push(bar);
         }
 
-        let known = selected.is_empty()
-            || selected == ALL_GAMEPADS
-            || list.iter().any(|pad| pad.id == selected);
-
-        if !known {
-            w.select_add("gamepad-device", "Saved gamepad (not connected)", selected);
+        for line in self.warning_lines() {
+            notices = notices.push(text(format!("\u{26A0} {line}")).style(text::danger));
         }
 
-        w.set_value("gamepad-device", selected);
-    }
+        let columns = row![
+            self.side(),
+            container(space::vertical()).width(1).height(Length::Fill).style(ui::style::divider),
+            self.main(),
+        ];
 
-    fn init_analog_keyboards(&self) {
-        for choice in crate::services::analog::analog_choices() {
-            self.win.select_add("analog-keyboard", &choice.label, choice.id);
-        }
-    }
+        // dark inside light
+        let frame = container(container(columns).padding(1).style(ui::style::frame))
+            .padding(1)
+            .style(ui::style::frame_outline);
 
-    #[cfg(target_os = "linux")]
-    fn init_linux_devices(&self, cfg: &Config) {
-        use crate::services::linux::evdev_input;
+        let body = column![notices, frame].spacing(8).padding([0, 10]).height(Length::Fill);
+        let page = column![self.nav(), body, self.footer()];
 
-        let w = self.win;
+        if let Some((percent, status)) = &self.updating {
+            let dialog = column![
+                text("Updating...").size(18),
+                text(status),
+                progress_bar(0.0..=100.0, *percent as f32).style(ui::style::progress),
+            ]
+            .spacing(8)
+            .width(300);
 
-        w.set_text("autostart-label", "Start on login");
-        w.set_hidden("linux-devices", false);
-
-        for (id, devices, current) in [
-            (
-                "kbd-device",
-                evdev_input::enum_keyboards(),
-                &cfg.linux_evdev_keyboard_device,
-            ),
-            (
-                "mouse-device",
-                evdev_input::enum_mice(),
-                &cfg.linux_raw_mouse_device,
-            ),
-        ] {
-            for (path, name) in devices {
-                w.select_add(id, &name, &path);
-            }
-
-            w.set_value(id, current);
+            return ui::modal(page, dialog);
         }
 
-        let perms = evdev_input::check_permissions();
+        match &self.dialog {
+            Dialog::None => page.into(),
 
-        if !perms.is_empty() {
-            let rml: String = perms
-                .iter()
-                .map(|message| {
-                    format!(
-                        "<span class=\"warn-line\"><span class=\"warn-icon\">\u{26A0}</span><span class=\"warn-text\">{}</span></span>",
-                        escape(message)
-                    )
-                })
-                .collect();
+            Dialog::Clients => {
+                let mut list = column![text("Connected Clients").size(18)].spacing(6);
 
-            w.set_inner_rml("linux-perm-warning", &rml);
-            w.set_hidden("linux-perm-warning", false);
-        }
-    }
-
-    pub fn handle(&mut self, app: &mut App, ev: &Event) {
-        if self.listening {
-            match ev.kind {
-                EventKind::KeyDown(key) => {
-                    if let Some(name) = system::key_name(key) {
-                        self.add_to_whitelist(name);
-                    }
-
-                    self.set_listening(false);
-                    return;
+                for client in &self.clients {
+                    list = list.push(text(client));
                 }
 
-                EventKind::MouseDown(button) if ev.id != "add-key-btn" => {
-                    if let Some(name) = system::mouse_button_name(button) {
-                        self.add_to_whitelist(name);
-                    }
-
-                    self.set_listening(false);
-                    return;
-                }
-
-                EventKind::Wheel => {
-                    self.add_to_whitelist("mouse_wheel");
-                    self.set_listening(false);
-                    return;
-                }
-
-                EventKind::Click if ev.id != "add-key-btn" => return,
-                _ => {}
+                ui::modal(page, list.push(right(ui::button("OK").on_press(Msg::CloseDialog))).width(260))
             }
-        }
 
-        match ev.kind {
-            EventKind::Click => self.on_click(app, &ev.id),
-            EventKind::Change => self.on_change(app, &ev.id),
-            EventKind::Blur => self.on_blur(app, &ev.id),
-            EventKind::Close => self.request_close(app),
-            _ => {}
+            Dialog::Discard => {
+                let dialog = column![
+                    text("Unsaved Changes").size(18),
+                    text("You have unsaved changes. Discard them?"),
+
+                    right(
+                        row![
+                            ui::button("Keep Editing").on_press(Msg::CloseDialog),
+                            ui::button("Discard").on_press(Msg::Discard),
+                        ]
+                        .spacing(8)
+                    ),
+                ]
+                .spacing(10)
+                .width(300);
+
+                ui::modal(page, dialog)
+            }
+
+            Dialog::Color { hue, saturation, brightness, hex } => {
+                let (red, green, blue) = hsv_to_rgb(*hue, *saturation, *brightness);
+
+                let dialog = column![
+                    text("Background Color").size(18),
+                    swatch(Color::from_rgb8(red, green, blue), Length::Fill, 32.0),
+                    text("Hue"),
+                    slider(0.0..=360.0, *hue, Msg::Hue),
+                    text("Saturation"),
+                    slider(0.0..=1.0, *saturation, Msg::Saturation).step(0.01_f32),
+                    text("Brightness"),
+                    slider(0.0..=1.0, *brightness, Msg::Brightness).step(0.01_f32),
+                    text(hex),
+
+                    right(
+                        row![
+                            ui::button("Cancel").on_press(Msg::CloseDialog),
+                            ui::primary_button("OK").on_press(Msg::ColorOk),
+                        ]
+                        .spacing(8)
+                    ),
+                ]
+                .spacing(6)
+                .width(300);
+
+                ui::modal(page, dialog)
+            }
         }
     }
 
-    fn on_click(&mut self, app: &mut App, id: &str) {
-        if let Some(tab) = id.strip_prefix("tab-btn-") {
-            self.select_tab(tab);
-            return;
-        }
+    fn update_bar(&self) -> Option<Element<'_, Msg>> {
+        let info = self.update_info.as_ref().filter(|_| self.update_bar)?;
 
-        if let Some(idx) = id
-            .strip_prefix("key-tag-")
-            .and_then(|i| i.parse::<usize>().ok())
-        {
-            if idx < self.whitelist.len() {
-                self.whitelist.remove(idx);
-                self.render_key_list();
-                self.refresh_dirty();
-            }
+        let bar = row![
+            text(format!("update available: v{}", info.version)),
+            ui::primary_button("Update Now").on_press(Msg::UpdateNow),
+            ui::button("Later").on_press(Msg::UpdateLater),
+            ui::link("What's New", Msg::OpenUrl(info.release_url.clone())),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center);
 
-            return;
-        }
-
-        if let Some((_, url)) = LINKS.iter().find(|(link, _)| *link == id) {
-            open_url(url);
-            return;
-        }
-
-        match id {
-            "min-btn" => self.win.minimize(),
-            "close-title-btn" | "cancel-btn" => self.request_close(app),
-            "clients-count" if !self.clients.is_empty() => {
-                self.win.set_hidden("clients-modal", false)
-            }
-            "clients-modal-close" | "clients-modal-ok" => {
-                self.win.set_hidden("clients-modal", true)
-            }
-
-            "show-token" => {
-                let token = self.win.value(self.token_field());
-
-                self.token_visible = !self.token_visible;
-                self.win.set_value(self.token_field(), &token);
-                self.win.set_hidden("auth-token", self.token_visible);
-                self.win.set_hidden("auth-token-shown", !self.token_visible);
-            }
-
-            "copy-token" => {
-                ui::set_clipboard(&self.win.value(self.token_field()));
-                self.show_msg("token copied", false);
-            }
-
-            "regen-token" => self.regenerate_token(),
-            "add-key-btn" => self.set_listening(!self.listening),
-
-            "open-http-btn" if self.http_enabled => {
-                let host = self.win.value("http-host").trim().to_string();
-
-                //browser needs actual address
-                let host = match host.as_str() {
-                    "" => "localhost".to_string(),
-
-                    "0.0.0.0" | "::" | "[::]" => system::local_ipv4()
-                        .map(|ip| ip.to_string())
-                        .unwrap_or_else(|| "localhost".to_string()),
-
-                    _ => host,
-                };
-
-                let port = self
-                    .win
-                    .value("http-port")
-                    .trim()
-                    .parse::<u16>()
-                    .unwrap_or(4456);
-
-                open_url(&format!("http://{host}:{port}"));
-            }
-
-            "save-btn" => match app.save_config(self.read_config()) {
-                Ok(()) => {
-                    self.original = app.config();
-                    self.set_dirty(false);
-                    self.show_msg("settings saved", false);
-                }
-
-                Err(e) => self.show_msg(&e, true),
-            },
-
-            "modal-keep-btn" => self.win.set_hidden("discard-modal", true),
-            "overlay-browse-btn" => app.pick_overlay_file(),
-            "overlay-center-btn" => app.center_overlay(),
-            "overlay-background-swatch" => self.open_color_picker(),
-            "color-ok-btn" => self.apply_picked_color(),
-            "color-cancel-btn" => self.win.set_hidden("color-modal", true),
-
-            "modal-discard-btn" => {
-                self.win.set_hidden("discard-modal", true);
-
-                let original = self.original.clone();
-
-                app.apply_bind(original.host.clone(), original.port);
-                self.apply_config(&original);
-                self.close(app);
-            }
-
-            "update-now-btn" => {
-                if let Some(info) = self.update_info.clone() {
-                    self.updating = true;
-                    self.win.set_hidden("update-progress-modal", false);
-                    self.win.set_text("update-progress-status", "starting...");
-                    self.win.set_attr("update-progress-fill", "value", "0");
-                    app.apply_update(&info);
-                }
-            }
-
-            "update-later-btn" => {
-                self.win.set_hidden("update-bar", true);
-                self.update_info = None;
-            }
-
-            "update-notes-link" | "update-version-link" => {
-                if let Some(info) = &app.update_info {
-                    open_url(&info.release_url);
-                }
-            }
-
-            _ => {}
-        }
+        Some(bar.into())
     }
 
-    fn on_change(&mut self, app: &mut App, id: &str) {
-        match id {
-            "autostart" => {
-                let enabled = self.win.checked("autostart");
+    fn warning_lines(&self) -> Vec<&str> {
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut lines: Vec<&str> = self.warnings.iter().map(String::as_str).collect();
 
-                if enabled != self.autostart {
-                    self.autostart = enabled;
-                    set_autostart(enabled, self.notray);
-                }
-            }
-
-            "http-enabled" => {
-                let enabled = self.win.checked("http-enabled");
-
-                if enabled != self.http_enabled {
-                    self.http_enabled = enabled;
-                    self.apply_http_enabled(enabled);
-
-                    let host = self.win.value("host").trim().to_string();
-                    let host = if host.is_empty() {
-                        "localhost".to_string()
-                    } else {
-                        host
-                    };
-                    let port = self.win.value("http-port").trim().parse().unwrap_or(4456);
-
-                    if let Err(e) = app.toggle_http(enabled, &host, port) {
-                        self.show_msg(&e, true);
-                    }
-
-                    self.original.http_enabled = enabled;
-                    self.original.http_port = port;
-                }
-            }
-
-            "host" => {
-                let host = self.win.value("host");
-
-                self.win.set_value("http-host", &host);
-                self.refresh_dirty();
-            }
-
-            "overlay-use-link" => {
-                self.apply_overlay_source_rows(self.win.checked("overlay-use-link"));
-                self.refresh_dirty();
-            }
-
-            "color-hue" | "color-saturation" | "color-brightness" => self.color_from_sliders(),
-            "color-hex" => self.color_from_hex(),
-            "overlay-window-mode" => {
-                self.apply_overlay_window_mode(self.win.checked("overlay-window-mode"));
-                self.refresh_dirty();
-            }
-
-            "overlay-background" => {
-                self.apply_background_swatch(&self.win.value("overlay-background"));
-                self.refresh_dirty();
-            }
-
-            "overlay-unlocked" => {
-                let unlocked = self.win.checked("overlay-unlocked");
-
-                self.set_overlay_unlocked(app, unlocked);
-            }
-
-            _ => self.refresh_dirty(),
+        #[cfg(windows)]
+        if !self.admin {
+            lines.extend(ADMIN_WARNING);
         }
+
+        lines
     }
 
-    fn on_blur(&mut self, app: &mut App, id: &str) {
-        match id {
-            "host" => {
-                let host = self.win.value("host").trim().to_string();
-                let host = if host.is_empty() {
-                    "localhost".to_string()
-                } else {
-                    host
-                };
+    fn nav(&self) -> Element<'_, Msg> {
+        let mut tabs = row![].spacing(10);
 
-                self.apply_bind_if_valid(app, format!("host changed to: {host}"));
-            }
-
-            "port" => {
-                let port = self.win.value("port");
-
-                self.apply_bind_if_valid(app, format!("port changed to: {port}"));
-            }
-
-            "http-port" => {
-                if let Ok(port) = self.win.value("http-port").trim().parse::<u16>() {
-                    if port >= 1 {
-                        self.notice(&format!("http port changed to: {port}"));
-
-                        let host = self.win.value("host").trim().to_string();
-                        let host = if host.is_empty() {
-                            "localhost".to_string()
-                        } else {
-                            host
-                        };
-                        let _ = app.toggle_http(self.http_enabled, &host, port);
-                    }
-                }
-            }
-
-            _ => {}
-        }
-    }
-
-    pub fn next_deadline(&self) -> Option<Instant> {
-        [self.notice_until, self.msg_until, self.gamepad_poll_at]
-            .into_iter()
-            .flatten()
-            .min()
-    }
-
-    pub fn tick(&mut self, now: Instant) {
-        if self.notice_until.is_some_and(|deadline| now >= deadline) {
-            self.notice_until = None;
-            self.win.set_text("clients-count", &self.clients_text);
-        }
-
-        if self.msg_until.is_some_and(|deadline| now >= deadline) {
-            self.msg_until = None;
-            self.show_dirty_msg();
-        }
-
-        if self.gamepad_poll_at.is_some_and(|deadline| now >= deadline) {
-            if Some(crate::services::gamepad::devices().0) != self.gamepad_revision {
-                let current = self.win.value("gamepad-device");
-
-                self.refresh_gamepads(&current);
+        for (index, name) in TABS.iter().enumerate() {
+            let label: Element<'_, Msg> = if index == self.tab || self.hovered_tab == Some(index) {
+                ui::glow(name.to_uppercase(), 24.0)
             } else {
-                self.gamepad_poll_at = Some(now + Duration::from_secs(1));
-            }
+                container(text(name.to_uppercase()).size(24)).padding(6).into()
+            };
+
+            let tab = mouse_area(button(label).padding(0).style(ui::style::nav).on_press(Msg::Tab(index)))
+                .on_enter(Msg::HoverTab(Some(index)))
+                .on_exit(Msg::HoverTab(None));
+
+            tabs = tabs.push(tab);
         }
+
+        container(tabs).padding(iced::Padding { top: 14.0, right: 10.0, bottom: 8.0, left: 6.0 }).into()
+    }
+
+    fn footer(&self) -> Element<'_, Msg> {
+        let clients_text = self.notice.as_ref().map(|(notice, _)| notice.as_str()).unwrap_or(&self.clients_text);
+        let clients_text = clients_text.to_uppercase();
+
+        let clients: Element<'_, Msg> = if self.clients.is_empty() || self.notice.is_some() {
+            text(clients_text).size(12).into()
+        } else {
+            small_link(clients_text, Msg::ShowClients)
+        };
+
+        let overlay = match &self.overlay_error {
+            Some(_) => text(self.overlay_footer.to_uppercase()).size(12).style(text::danger),
+            None => text(self.overlay_footer.to_uppercase()).size(12),
+        };
+
+        let configurator = small_link("OPEN OVERLAY CONFIGURATOR".to_string(), Msg::OpenUrl(system::CONFIGURATOR_URL.to_string()));
+
+        let dirty = self.dirty();
+
+        let message: Element<'_, Msg> = match &self.msg {
+            Some((message, true, _)) => text(message).style(text::danger).into(),
+            Some((message, false, _)) => text(message).into(),
+            None if dirty => text("you have unsaved changes pending").style(text::warning).into(),
+            None => space::horizontal().width(0).into(),
+        };
+
+        let bar = row![
+            clients,
+            text("|").size(12),
+            overlay,
+            text("|").size(12),
+            configurator,
+            space::horizontal(),
+            message,
+            ui::primary_button(if dirty { "\u{25CF} Save" } else { "Save" }).on_press(Msg::Save),
+            ui::button("Cancel").on_press(Msg::Cancel),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center);
+
+        container(bar)
+            .padding([10, 10])
+            .width(Length::Fill)
+            .style(ui::style::footer)
+            .into()
+    }
+
+    fn side(&self) -> Element<'_, Msg> {
+        let autostart_label = if cfg!(windows) { "Start with Windows" } else { "Start on login" };
+
+        let general = column![
+            ui::checkbox(self.autostart)
+                .label(autostart_label)
+                .on_toggle_maybe(self.admin.then_some(Msg::Autostart)),
+
+            ui::checkbox(self.form.overlay_enabled)
+                .label("Show the on-screen overlay")
+                .on_toggle(|value| Msg::Toggle(Toggle::OverlayEnabled, value)),
+
+            ui::hint(
+                ui::checkbox(self.form.ws_enabled)
+                    .label("Enable WebSocket Server")
+                    .on_toggle(|value| Msg::Toggle(Toggle::WsEnabled, value)),
+                "Sends your inputs to browser sources and web overlays. Not needed for the on-screen overlay.",
+            ),
+        ]
+        .spacing(6);
+
+        let version: Element<'_, Msg> = match &self.update_info {
+            Some(info) => ui::link(format!("\u{2192} v{} available", info.version), Msg::OpenUrl(info.release_url.clone())),
+            None => muted("(latest)").into(),
+        };
+
+        let links = column![
+            muted(format!("Version: {VERSION}")),
+            version,
+            space::vertical().height(6),
+            ui::link("GitHub", Msg::OpenUrl(GITHUB_URL.to_string())),
+            ui::link("Twitter", Msg::OpenUrl(TWITTER_URL.to_string())),
+            ui::link("girlglock.com", Msg::OpenUrl(WEBSITE_URL.to_string())),
+        ]
+        .spacing(2);
+
+        // steamhappy behind stuff
+        let mut about = stack![links].width(Length::Fill);
+
+        if let Some(steamhappy) = &self.steamhappy {
+            about = about.push_under(container(image(steamhappy.clone())).align_right(Length::Fill).align_bottom(Length::Fill));
+        }
+
+        column![
+            ui::group("General", general),
+            ui::group("About", about),
+        ]
+        .spacing(8)
+        .padding(8)
+        .width(SIDE_WIDTH)
+        .height(Length::Fill)
+        .into()
+    }
+
+    fn main(&self) -> Element<'_, Msg> {
+        let content = match self.tab {
+            0 => self.overlay_tab(),
+            1 => self.server_tab(),
+            _ => self.input_tab(),
+        };
+
+        let title = container(text(TABS[self.tab]).size(27).color(ui::style::TEXT_HOVER))
+            .padding([4, 10])
+            .style(ui::style::panel);
+
+        let page = column![
+            title,
+
+            scrollable(content.spacing(8).padding(iced::Padding::default().right(14)))
+                .style(ui::style::scrollbar)
+                .height(Length::Fill),
+        ]
+        .spacing(8);
+
+        container(page)
+            .padding(8)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
+    }
+
+    //tabs--------------------------------------------------------------------------
+
+    fn overlay_tab(&self) -> Column<'_, Msg> {
+        let form = &self.form;
+        let mut tab = column![];
+
+        if let Some(error) = &self.overlay_error {
+            tab = tab.push(text(error).style(text::danger));
+        }
+
+        let source = if form.overlay_use_link {
+            column![text("Overlay link"), field(Field::OverlayLink, &form.overlay_link)]
+        } else {
+            column![
+                text("Config file (exported JSON)"),
+                row![field(Field::OverlayFile, &form.overlay_json_file), ui::button("Browse...").on_press(Msg::Browse)].spacing(6),
+            ]
+        };
+
+        let config = column![
+            source.spacing(4),
+
+            ui::checkbox(form.overlay_use_link)
+                .label("Use web link instead")
+                .on_toggle(|value| Msg::Toggle(Toggle::UseLink, value)),
+        ]
+        .spacing(6);
+
+        let mut placement = column![].spacing(6);
+
+        if !form.overlay_window_mode {
+            let unlock = ui::checkbox(form.overlay_unlocked).label("Unlock overlay").on_toggle(Msg::OverlayUnlocked);
+
+            placement = placement.push(ui::hint(unlock, "Unlocked you are able to move and resize it."));
+        }
+
+        let window_mode = ui::checkbox(form.overlay_window_mode)
+            .label("Show window frame & bg")
+            .on_toggle(|value| Msg::Toggle(Toggle::WindowMode, value));
+
+        placement = placement.push(ui::hint(window_mode, "For window capture / greenscreen. Closing it turns the overlay off."));
+
+        if form.overlay_window_mode {
+            let color = crate::onscreen::parse_background(&form.overlay_background).to_color_u8();
+
+            let background = row![
+                text("Background"),
+                field(Field::Background, &form.overlay_background).width(100),
+                button(swatch(Color::from_rgb8(color.red(), color.green(), color.blue()), Length::Fixed(24.0), 20.0))
+                    .padding(0)
+                    .style(button::text)
+                    .on_press(Msg::PickColor),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center);
+
+            placement = placement.push(background);
+        }
+
+        placement = placement.push(ui::button("Center overlay").on_press(Msg::CenterOverlay));
+
+        let note = if self.overlay_hz > 0.0 {
+            format!("0 = the monitor's refresh rate ({:.0} Hz, also the max)", self.overlay_hz)
+        } else {
+            "0 = the monitor's refresh rate (also the max)".to_string()
+        };
+
+        let caps = column![
+            two_fields(("Entire overlay", Field::FpsOverlay, &form.fps_overlay), ("Input history", Field::FpsHistory, &form.fps_history)),
+
+            two_fields(
+                ("Mousepad background", Field::FpsPadBackground, &form.fps_pad_background),
+                ("Mousepad trail", Field::FpsPadTrail, &form.fps_pad_trail),
+            ),
+
+            muted(note),
+        ]
+        .spacing(6);
+
+        tab.push(ui::group("Overlay Config", config))
+            .push(ui::group("Placement", placement))
+            .push(ui::group("FPS Caps", caps))
+    }
+
+    fn server_tab(&self) -> Column<'_, Msg> {
+        let form = &self.form;
+
+        let mut address = column![two_fields(("Host", Field::Host, &form.host), ("Port", Field::Port, &form.port))].spacing(6);
+
+        if let Some(error) = &self.port_error {
+            address = address.push(text(error).style(text::danger));
+        }
+
+        let authentication = column![
+            text("Auth Token"),
+            field(Field::Token, &form.auth_token).secure(!self.token_visible),
+
+            row![
+                ui::button("Show / Hide").on_press(Msg::ShowToken),
+                ui::button("Copy").on_press(Msg::CopyToken),
+                ui::button("Regenerate").on_press(Msg::RegenerateToken),
+            ]
+            .spacing(6),
+        ]
+        .spacing(6);
+
+        let http_port = text_input("", &form.http_port)
+            .style(ui::style::field)
+            .on_input_maybe(form.http_enabled.then_some(|value| Msg::Edit(Field::HttpPort, value)))
+            .on_submit(Msg::Submit(Field::HttpPort));
+
+        let http = column![
+            ui::checkbox(form.http_enabled).label("Enable HTTP server").on_toggle(Msg::HttpEnabled),
+
+            row![
+                column![text("Host"), text_input("", &form.host).style(ui::style::field)].spacing(4).width(Length::Fill),
+                column![text("Port"), http_port].spacing(4).width(Length::Fill),
+            ]
+            .spacing(8),
+
+            ui::button("Open in Browser").on_press_maybe(form.http_enabled.then_some(Msg::OpenHttp)),
+        ]
+        .spacing(6);
+
+        let tags: Element<'_, Msg> = if form.whitelist.is_empty() {
+            muted("all keys allowed").into()
+        } else {
+            let buttons = form
+                .whitelist
+                .iter()
+                .enumerate()
+                .map(|(index, key)| ui::button(key).on_press(Msg::RemoveKey(index)).into());
+
+            Row::with_children(buttons).spacing(4).wrap().vertical_spacing(4).into()
+        };
+
+        let add_key = ui::button(if self.listening { "Listening..." } else { "Add Key" })
+            .width(Length::Fill)
+            .on_press(Msg::AddKey);
+
+        let whitelist = column![
+            ui::hint(add_key, "Click Add Key then press the key or mouse button to add it. Empty list means all keys are allowed."),
+            tags,
+
+            ui::checkbox(form.send_mouse_move)
+                .label("Enable mouse movement")
+                .on_toggle(|value| Msg::Toggle(Toggle::SendMouseMove, value)),
+        ]
+        .spacing(6);
+
+        column![
+            ui::group("Address", address),
+            ui::group("Authentication", authentication),
+            ui::group("Local HTTP Server", http),
+            ui::group("Key Whitelist", whitelist),
+        ]
+    }
+
+    fn input_tab(&self) -> Column<'_, Msg> {
+        let form = &self.form;
+        let mut devices = column![].spacing(4);
+
+        if cfg!(target_os = "linux") {
+            devices = devices
+                .push(text("Keyboard device"))
+                .push(choice(&self.keyboards, &form.keyboard_device, Pick::Keyboard))
+                .push(text("Mouse device"))
+                .push(choice(&self.mice, &form.mouse_device, Pick::Mouse));
+        }
+
+        devices = devices
+            .push(text("Gamepad"))
+            .push(choice(&self.gamepads, &form.gamepad_device, Pick::Gamepad));
+
+        let firmware = Msg::OpenUrl(crate::services::analog::ANALOG_FIRMWARE_URL.to_string());
+
+        let analog = column![
+            text("Analog keyboard"),
+            choice(&self.analog, &form.analog_keyboard, Pick::Analog),
+            note("ᴿ", muted("Razer Synapse needs to be installed and running for analogue inputs to be received from this keyboard.")),
+            note("ᴾ", muted("The official firmware only supports polling, which can lead to lag and missed inputs.")),
+            note("ᶠ", ui::link("Custom firmware with full analog report functionality is available.", firmware)),
+
+            rich_text![
+                span("Analog support comes from "),
+                span("Soup").link(Msg::OpenUrl(SOUP_URL.to_string())),
+                span(". Together with AnalogSense it provides a pretty large range of supported boards, show them some love and PR new boards if you can!"),
+            ]
+            .on_link_click(std::convert::identity),
+        ]
+        .spacing(6);
+
+        let mut performance = column![text("Input flush rate (Hz)"), field(Field::FlushHz, &form.flush_hz)].spacing(4);
+
+        if cfg!(windows) {
+            performance = performance
+                .push(text("CPU core affinity (comma-separated, empty = all)"))
+                .push(field(Field::CpuAffinity, &form.cpu_affinity));
+        }
+
+        column![
+            ui::group("Input Devices", devices),
+            ui::group("Analog Input", analog),
+            ui::group("Performance", performance),
+        ]
+    }
+
+}
+
+fn small_link<'a>(label: String, on_press: Msg) -> Element<'a, Msg> {
+    button(text(label).size(12)).padding(0).style(ui::style::link).on_press(on_press).into()
+}
+
+fn muted<'a>(value: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
+    text(value).color(ui::style::LABEL)
+}
+
+fn field(which: Field, value: &str) -> iced::widget::TextInput<'_, Msg> {
+    text_input("", value)
+        .style(ui::style::field)
+        .on_input(move |value| Msg::Edit(which, value))
+        .on_submit(Msg::Submit(which))
+}
+
+fn two_fields<'a>(left: (&'a str, Field, &'a str), right: (&'a str, Field, &'a str)) -> Element<'a, Msg> {
+    let column_of = |(label, which, value): (&'a str, Field, &'a str)| column![text(label), field(which, value)].spacing(4).width(Length::Fill);
+
+    row![column_of(left), column_of(right)].spacing(8).into()
+}
+
+fn choice<'a>(choices: &'a Choices, value: &str, which: Pick) -> Element<'a, Msg> {
+    pick_list(choices.labels.as_slice(), choices.label_of(value), move |label: String| Msg::Pick(which, label))
+        .style(ui::style::dropdown)
+        .menu_style(ui::style::dropdown_menu)
+        .width(Length::Fill)
+        .into()
+}
+
+fn note<'a>(mark: &'a str, content: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
+    row![muted(mark), content.into()].spacing(6).into()
+}
+
+fn right<'a>(content: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
+    row![space::horizontal(), content.into()].into()
+}
+
+fn swatch<'a>(color: Color, width: Length, height: f32) -> Element<'a, Msg> {
+    container(space::horizontal().width(width).height(height))
+        .style(ui::style::swatch(color))
+        .into()
+}
+
+fn host_or_default(host: &str) -> String {
+    let host = host.trim();
+
+    if host.is_empty() {
+        "localhost".into()
+    } else {
+        host.into()
     }
 }
 
@@ -1111,9 +1445,9 @@ fn set_autostart(enabled: bool, notray: bool) -> bool {
 }
 
 //hue 0..360, saturation and brightness 0..1
-fn hsv_to_rgb(hue: f64, saturation: f64, brightness: f64) -> (u8, u8, u8) {
+fn hsv_to_rgb(hue: f32, saturation: f32, brightness: f32) -> (u8, u8, u8) {
     let chroma = brightness * saturation;
-    let sector = (hue.rem_euclid(360.0)) / 60.0;
+    let sector = hue.rem_euclid(360.0) / 60.0;
     let secondary = chroma * (1.0 - (sector % 2.0 - 1.0).abs());
 
     let (red, green, blue) = match sector as u32 {
@@ -1126,17 +1460,13 @@ fn hsv_to_rgb(hue: f64, saturation: f64, brightness: f64) -> (u8, u8, u8) {
     };
 
     let lift = brightness - chroma;
-    let to_byte = |channel: f64| ((channel + lift) * 255.0).round().clamp(0.0, 255.0) as u8;
+    let to_byte = |channel: f32| ((channel + lift) * 255.0).round().clamp(0.0, 255.0) as u8;
 
     (to_byte(red), to_byte(green), to_byte(blue))
 }
 
-fn rgb_to_hsv(red: u8, green: u8, blue: u8) -> (f64, f64, f64) {
-    let (red, green, blue) = (
-        red as f64 / 255.0,
-        green as f64 / 255.0,
-        blue as f64 / 255.0,
-    );
+fn rgb_to_hsv(red: u8, green: u8, blue: u8) -> (f32, f32, f32) {
+    let (red, green, blue) = (red as f32 / 255.0, green as f32 / 255.0, blue as f32 / 255.0);
     let brightest = red.max(green).max(blue);
     let darkest = red.min(green).min(blue);
     let spread = brightest - darkest;
@@ -1151,11 +1481,7 @@ fn rgb_to_hsv(red: u8, green: u8, blue: u8) -> (f64, f64, f64) {
         60.0 * ((red - green) / spread + 4.0)
     };
 
-    let saturation = if brightest == 0.0 {
-        0.0
-    } else {
-        spread / brightest
-    };
+    let saturation = if brightest == 0.0 { 0.0 } else { spread / brightest };
 
     (hue, saturation, brightest)
 }
