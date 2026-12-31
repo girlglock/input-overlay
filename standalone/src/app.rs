@@ -199,8 +199,8 @@ impl App {
     }
 
     //overlay-----------------------------------------------------------------------
-    pub fn center_overlay(&mut self) {
-        self.overlay.center();
+    pub fn overlay_to_cursor(&mut self) {
+        self.overlay.move_to_cursor();
     }
 
     pub fn set_overlay_locked(&mut self, locked: bool) -> Result<(), String> {

@@ -31,6 +31,7 @@ use super::{monitor_at, rgba_to_bgra, Edges, MonitorInfo, OverlayWindow, WindowC
 const BTN_LEFT: u32 = 0x110;
 //a framed window gets a stream of configures while it's resized, report the size once it settles
 const RESIZE_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
+const CATCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 //x, y, w, h in desktop coords
 type Rect = (i32, i32, u32, u32);
@@ -122,6 +123,11 @@ impl Piece {
     }
 }
 
+struct Catcher {
+    layer: LayerSurface,
+    output_origin: (i32, i32),
+}
+
 //overlay surface------------------------------------------------------------------
 
 struct State {
@@ -159,6 +165,11 @@ struct State {
     move_in_flight: bool,
     moved: Option<(i32, i32)>,
     resized: Option<(u32, u32)>,
+
+    catchers: Vec<Catcher>,
+    catcher_pool: Option<SlotPool>,
+    catch_started: Option<std::time::Instant>,
+    cursor_found: Option<(i32, i32)>,
 }
 
 impl State {
@@ -368,6 +379,70 @@ impl State {
         }
     }
 
+    fn start_catching(&mut self, qh: &QueueHandle<Self>) {
+        self.stop_catching();
+
+        let Some(layer_shell) = self.layer_shell.as_ref() else {
+            return;
+        };
+
+        let mut catchers = Vec::new();
+
+        for (info, output) in self.monitors() {
+            let surface = self.compositor.create_surface(qh);
+
+            let layer = layer_shell.create_layer_surface(
+                qh,
+                surface,
+                Layer::Overlay,
+                Some("input-overlay-cursor"),
+                Some(&output),
+            );
+
+            layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+            layer.set_exclusive_zone(-1);
+            layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+            layer.commit();
+
+            catchers.push(Catcher {
+                layer,
+                output_origin: (info.x, info.y),
+            });
+        }
+
+        self.catchers = catchers;
+        self.catch_started = Some(std::time::Instant::now());
+    }
+
+    fn stop_catching(&mut self) {
+        self.catchers.clear();
+        self.catcher_pool = None;
+        self.catch_started = None;
+    }
+
+    //invis
+    fn map_catcher(&mut self, layer: &LayerSurface, size: (u32, u32)) {
+        let width = size.0.max(1) as i32;
+        let height = size.1.max(1) as i32;
+
+        if self.catcher_pool.is_none() {
+            self.catcher_pool = SlotPool::new((width * height * 4) as usize, &self.shm).ok();
+        }
+
+        let Some(pool) = self.catcher_pool.as_mut() else {
+            return;
+        };
+
+        //fresh pool memory is zeroed, which is already transparent
+        if let Ok((buffer, _)) = pool.create_buffer(width, height, width * 4, wl_shm::Format::Argb8888) {
+            let surface = layer.wl_surface();
+
+            if buffer.attach_to(surface).is_ok() {
+                surface.commit();
+            }
+        }
+    }
+
     fn update_cursor(&mut self, overlay_local: (f64, f64)) {
         let edges = Edges::at(overlay_local.0, overlay_local.1, self.cfg.width, self.cfg.height);
         let shape = cursor_shape(edges);
@@ -493,6 +568,7 @@ impl OutputHandler for State {
 impl LayerShellHandler for State {
     //schizocat
     fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+        self.catchers.retain(|catcher| catcher.layer.wl_surface() != layer.wl_surface());
         self.pieces.retain(|piece| piece.layer.wl_surface() != layer.wl_surface());
         self.needs_layout = true;
     }
@@ -502,9 +578,14 @@ impl LayerShellHandler for State {
         _: &Connection,
         _: &QueueHandle<Self>,
         layer: &LayerSurface,
-        _: LayerSurfaceConfigure,
+        configure: LayerSurfaceConfigure,
         _: u32,
     ) {
+        if self.catchers.iter().any(|catcher| catcher.layer.wl_surface() == layer.wl_surface()) {
+            self.map_catcher(layer, configure.new_size);
+            return;
+        }
+
         let piece = self
             .pieces
             .iter_mut()
@@ -604,6 +685,30 @@ impl PointerHandler for State {
         events: &[PointerEvent],
     ) {
         for event in events {
+            let catcher_origin = self
+                .catchers
+                .iter()
+                .find(|catcher| catcher.layer.wl_surface() == &event.surface)
+                .map(|catcher| catcher.output_origin);
+
+            if let Some(origin) = catcher_origin {
+                let located = matches!(
+                    event.kind,
+                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } | PointerEventKind::Press { .. }
+                );
+
+                if located {
+                    self.cursor_found = Some((
+                        origin.0 + event.position.0.round() as i32,
+                        origin.1 + event.position.1.round() as i32,
+                    ));
+
+                    self.stop_catching();
+                }
+
+                continue;
+            }
+
             let Some(piece_origin) = self.piece_at(&event.surface).map(|piece| (piece.rect.0, piece.rect.1)) else {
                 continue;
             };
@@ -769,6 +874,10 @@ impl WaylandWindow {
             move_in_flight: false,
             moved: None,
             resized: None,
+            catchers: Vec::new(),
+            catcher_pool: None,
+            catch_started: None,
+            cursor_found: None,
         };
 
         //one for globals nd one for the output names&pos
@@ -1039,6 +1148,15 @@ impl OverlayWindow for WaylandWindow {
             self.reslice();
         }
 
+        if self.state.catch_started.is_some_and(|started| started.elapsed() >= CATCH_TIMEOUT) {
+            tracing::warn!("overlay: the mouse never touched the cursor catcher, giving up");
+            self.state.stop_catching();
+        }
+
+        if let Some((x, y)) = self.state.cursor_found.take() {
+            events.push(WindowEvent::CursorFound { x, y });
+        }
+
         if self.state.drag.is_none() {
             self.update_refresh();
         }
@@ -1090,5 +1208,15 @@ impl OverlayWindow for WaylandWindow {
 
     fn monitors(&self) -> Vec<MonitorInfo> {
         self.state.monitor_infos()
+    }
+
+    fn find_cursor(&mut self) -> Option<(i32, i32)> {
+        let qh = self.queue.handle();
+
+        self.state.start_catching(&qh);
+
+        let _ = self.conn.flush();
+
+        None
     }
 }

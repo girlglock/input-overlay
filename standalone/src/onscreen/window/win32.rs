@@ -15,7 +15,7 @@ use windows_sys::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetWindowLongPtrW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetWindowLongPtrW,
     GetWindowRect, LoadCursorW, PeekMessageW, RegisterClassExW, SetCursor, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, TranslateMessage, UpdateLayeredWindow, GWLP_USERDATA, GWL_EXSTYLE,
     HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCAPTION, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT,
@@ -183,6 +183,12 @@ pub(crate) unsafe fn monitor_info(monitor: HMONITOR) -> Option<MonitorInfo> {
         height: (rect.bottom - rect.top).max(0) as u32,
         refresh_hz: device_refresh_hz(&info.szDevice),
     })
+}
+
+pub(crate) fn cursor_position() -> Option<(i32, i32)> {
+    let mut point = POINT { x: 0, y: 0 };
+
+    (unsafe { GetCursorPos(&mut point) } != 0).then_some((point.x, point.y))
 }
 
 pub(crate) fn all_monitors() -> Vec<MonitorInfo> {
@@ -500,6 +506,10 @@ impl OverlayWindow for Win32Window {
 
     fn monitors(&self) -> Vec<MonitorInfo> {
         all_monitors()
+    }
+
+    fn find_cursor(&mut self) -> Option<(i32, i32)> {
+        cursor_position()
     }
 }
 

@@ -40,6 +40,9 @@ pub enum WindowEvent {
     //a new surface came up empty (eg the overlay hopped to another output) and needs a frame
     #[cfg(target_os = "linux")]
     Redraw,
+
+    #[cfg(target_os = "linux")]
+    CursorFound { x: i32, y: i32 },
 }
 
 pub trait OverlayWindow {
@@ -50,6 +53,7 @@ pub trait OverlayWindow {
     fn refresh_hz(&self) -> f64;
     fn backend(&self) -> &'static str;
     fn monitors(&self) -> Vec<MonitorInfo>;
+    fn find_cursor(&mut self) -> Option<(i32, i32)>;
 }
 
 pub fn create(cfg: &WindowConfig) -> Result<Box<dyn OverlayWindow>, String> {
@@ -115,13 +119,18 @@ pub fn on_screen(x: i32, y: i32, width: u32, height: u32, monitors: &[MonitorInf
     (x.clamp(monitor.x, max_x), y.clamp(monitor.y, max_y))
 }
 
-pub fn centered(x: i32, y: i32, width: u32, height: u32, monitors: &[MonitorInfo]) -> Option<(i32, i32)> {
-    let monitor = monitor_at(monitors, x + width as i32 / 2, y + height as i32 / 2)?;
+pub fn around_cursor(cursor_x: i32, cursor_y: i32, width: u32, height: u32, monitors: &[MonitorInfo]) -> (i32, i32) {
+    let x = cursor_x - width as i32 / 2;
+    let y = cursor_y - height as i32 / 2;
 
-    Some((
-        monitor.x + (monitor.width as i32 - width as i32) / 2,
-        monitor.y + (monitor.height as i32 - height as i32) / 2,
-    ))
+    let Some(monitor) = monitor_at(monitors, cursor_x, cursor_y) else {
+        return (x, y);
+    };
+
+    let max_x = (monitor.x + monitor.width as i32 - width as i32).max(monitor.x);
+    let max_y = (monitor.y + monitor.height as i32 - height as i32).max(monitor.y);
+
+    (x.clamp(monitor.x, max_x), y.clamp(monitor.y, max_y))
 }
 
 pub(crate) const MIN_SIZE: i32 = 64;

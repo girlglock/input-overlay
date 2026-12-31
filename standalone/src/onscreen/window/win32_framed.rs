@@ -21,7 +21,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_OVERLAPPEDWINDOW,
 };
 
-use super::win32::{all_monitors, monitor_info, wide};
+use super::win32::{all_monitors, cursor_position, monitor_info, wide};
 use super::{rgba_to_bgra, MonitorInfo, OverlayWindow, WindowConfig, WindowEvent};
 
 const REFRESH_CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -371,6 +371,10 @@ impl OverlayWindow for FramedWin32Window {
 
     fn monitors(&self) -> Vec<MonitorInfo> {
         all_monitors()
+    }
+
+    fn find_cursor(&mut self) -> Option<(i32, i32)> {
+        cursor_position()
     }
 }
 

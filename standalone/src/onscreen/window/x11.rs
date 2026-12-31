@@ -668,6 +668,12 @@ impl OverlayWindow for X11Window {
     fn monitors(&self) -> Vec<MonitorInfo> {
         self.monitors.clone()
     }
+
+    fn find_cursor(&mut self) -> Option<(i32, i32)> {
+        let reply = self.conn.query_pointer(self.root).ok()?.reply().ok()?;
+
+        Some((reply.root_x as i32, reply.root_y as i32))
+    }
 }
 
 impl Drop for X11Window {

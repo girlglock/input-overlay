@@ -113,7 +113,7 @@ pub enum Msg {
     AddKey,
     RemoveKey(usize),
     Browse,
-    CenterOverlay,
+    OverlayToCursor,
     PickColor,
     Hue(f32),
     Saturation(f32),
@@ -377,7 +377,7 @@ impl SettingsView {
             }
 
             Msg::Browse => app.pick_overlay_file(),
-            Msg::CenterOverlay => app.center_overlay(),
+            Msg::OverlayToCursor => app.overlay_to_cursor(),
             Msg::PickColor => self.open_color_picker(),
 
             Msg::Hue(value) => self.move_color(|hue, _, _| *hue = value),
@@ -1203,7 +1203,9 @@ impl SettingsView {
             placement = placement.push(background);
         }
 
-        placement = placement.push(ui::button("Center overlay").on_press(Msg::CenterOverlay));
+        let to_cursor = ui::button("Move to cursor").on_press(Msg::OverlayToCursor);
+
+        placement = placement.push(ui::hint(to_cursor, "This is really just for the case when it somehow gets offscreen :p"));
 
         let note = if self.overlay_hz > 0.0 {
             format!("0 = the monitor's refresh rate ({:.0} Hz, also the max)", self.overlay_hz)

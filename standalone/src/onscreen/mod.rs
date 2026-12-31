@@ -45,7 +45,7 @@ type Notify = Arc<dyn Fn(OverlayEvent) + Send + Sync>;
 
 enum Command {
     Configure(OverlayConfig),
-    Center,
+    MoveToCursor,
 }
 
 pub struct Overlay {
@@ -120,9 +120,9 @@ impl Overlay {
     }
 
     // for when everything else poops itself and you gotta do it manually
-    pub fn center(&mut self) {
+    pub fn move_to_cursor(&mut self) {
         if let Some((tx, _)) = &self.worker {
-            let _ = tx.send(Command::Center);
+            let _ = tx.send(Command::MoveToCursor);
         }
     }
 
@@ -205,6 +205,14 @@ fn keep_on_screen(window: &mut dyn OverlayWindow, cfg: &mut OverlayConfig, notif
     }
 
     tracing::info!("overlay: ({}, {}) is off screen, moved it to ({x}, {y})", cfg.x, cfg.y);
+    move_to(window, cfg, notify, x, y);
+}
+
+fn move_around_cursor(window: &mut dyn OverlayWindow, cfg: &mut OverlayConfig, notify: &Notify, cursor_x: i32, cursor_y: i32) {
+    let (width, height) = parse_resolution(&cfg.resolution);
+    let (x, y) = window::around_cursor(cursor_x, cursor_y, width, height, &window.monitors());
+
+    tracing::info!("overlay: moved to the cursor at ({x}, {y})");
     move_to(window, cfg, notify, x, y);
 }
 
@@ -446,12 +454,9 @@ fn run(
                     keep_on_screen(window.as_mut(), &mut cfg, &notify);
                 }
 
-                Ok(Command::Center) => {
-                    let (width, height) = parse_resolution(&cfg.resolution);
-
-                    if let Some((x, y)) = window::centered(cfg.x, cfg.y, width, height, &window.monitors()) {
-                        tracing::info!("overlay: centered at ({x}, {y})");
-                        move_to(window.as_mut(), &mut cfg, &notify, x, y);
+                Ok(Command::MoveToCursor) => {
+                    if let Some((cursor_x, cursor_y)) = window.find_cursor() {
+                        move_around_cursor(window.as_mut(), &mut cfg, &notify, cursor_x, cursor_y);
                         changed = true;
                     }
                 }
@@ -488,6 +493,12 @@ fn run(
 
                 #[cfg(target_os = "linux")]
                 WindowEvent::Redraw => changed = true,
+
+                #[cfg(target_os = "linux")]
+                WindowEvent::CursorFound { x, y } => {
+                    move_around_cursor(window.as_mut(), &mut cfg, &notify, x, y);
+                    changed = true;
+                }
             }
         }
 
