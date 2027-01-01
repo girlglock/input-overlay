@@ -1,8 +1,4 @@
-## linux
-
-<details>
-<summary><b>needed perms and rules</b></summary>
-<br>
+# linux: needed perms and rules
 
 these steps let input-overlay read your keyboard and mouse. do this before using either setup method below.
 
@@ -26,7 +22,9 @@ instead of adding yourself to the `input` group (which gives access to **every**
 
 3. set up analog support *(optional)*
 
-   only matches the analog keyboard brands input-overlay supports. these need read **and** write (`0660`), because input-overlay sends requests to the keyboard to get the analog values.
+   this only has supported brands. these need read **and** write (`0660`),
+   
+   because on some brands it needs to shout at the keyboard "hey start telling me the analog values"
 
    ```bash
    printf '%s\n' \
@@ -70,41 +68,4 @@ SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="xxxx", ATTRS{idProduct}=
 
 </details>
 
-</details>
-
-<details>
-<summary><b>obs plugin setup</b></summary>
-<br>
-
-> [!IMPORTANT]
-> the obs plugin version does **not** include all features, will **not** receive automatic update checks, and is only intended for **single pc setups** (obs and the game running on the same peesee)
-
-1. download `input-overlay-obs-plugin-linux.zip` and unzip it
-2. merge the `obs-studio` folder into `~/.local/share/` *(the plugin ends up in `~/.local/share/obs-studio/plugins/input_overlay_obs_plugin/`)*
-
-   for the flatpak version of obs merge it into `~/.var/app/com.obsproject.Studio/data/` instead
-
-   if you installed an older version into `~/.config/obs-studio/plugins/`, delete it from there, otherwise obs shows it as legacy
-3. launch obs and open `Tools -> Input Overlay Settings (GG)` to set up your input devices
-
-   pick your **Keyboard Device** and **Mouse Device** (and **Analog Keyboard** / **Gamepad** if you use them)
-
-   some mice and keyboards might show up duplicate (nkro, wireless dongle, keyboard mouse button emulation for macros, mouse keyboard macros etc etc), you will just kinda have to try and error them
-4. add a new source via `Add Source -> Input Overlay (GG)`, then configure it in its properties
-
-</details>
-
-<details>
-<summary><b>standalone app setup</b></summary>
-<br>
-
-download `input-overlay-ws.AppImage` and make it executable with `chmod +x input-overlay-ws.AppImage`, then follow the steps below.
-
-1. the dependencies are Wayland or X11, OpenGL, fontconfig and FUSE. the tray icon uses StatusNotifierItem, so with GNOME you will need the AppIndicator extension to see it.. (any other issues on GNOME are because GNOME knows best) on DEs without any tray support, run `./input-overlay-ws.AppImage --notray`
-
-2. run `./input-overlay-ws.AppImage`
-3. right-click the tray icon and open settings -> devices to pick your keyboard and mouse evdev devices
-
-   some mice and keyboards might show up duplicate (nkro, wireless dongle, keyboard mouse button emulation for macros, mouse keyboard macros etc etc), you will just kinda have to try and error them)
-
-</details>
+next: [installing the standalone app](#installing/standalone) · [installing the obs plugin](#installing/obs-plugin)

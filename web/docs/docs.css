@@ -1,0 +1,133 @@
+body {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+    background: var(--carbon) repeat-x top left, linear-gradient(to bottom, var(--bg) 175px, var(--almost-black));
+    background-color: var(--almost-black);
+    -webkit-font-smoothing: antialiased;
+}
+
+.docs-layout {
+    display: flex;
+    gap: 24px;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 10px 16px 40px;
+}
+
+.docs-toc {
+    position: sticky;
+    top: 16px;
+    align-self: flex-start;
+    flex: 0 0 200px;
+    display: flex;
+    flex-direction: column;
+    font-size: 12px;
+}
+
+.docs-toc h2:first-child {
+    margin-top: 0;
+}
+
+.docs-toc a {
+    padding: 3px 0 3px 10px;
+    color: var(--secondary-text);
+}
+
+/*the open page glows like the open tab in the configurator*/
+.docs-toc a.active {
+    color: #fff;
+    text-shadow: 0 0 5px #fff;
+}
+
+/*page content*/
+
+.docs-page {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 24px 20px;
+    background: var(--panel);
+    border: 1px solid var(--border-dark);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--secondary-text);
+}
+
+.docs-page li {
+    margin-top: 10px;
+}
+
+.docs-page li>p {
+    margin: 4px 0;
+}
+
+.docs-page li>p+p {
+    font-size: 11px;
+    color: var(--text-3);
+}
+
+.docs-page blockquote {
+    margin: 12px 0;
+    padding: 8px 12px;
+    background: linear-gradient(to bottom, var(--sheet), var(--almost-black));
+    border: 1px solid var(--border-subtle);
+    border-radius: 3px;
+    color: var(--text);
+}
+
+.docs-page blockquote p {
+    margin: 0;
+    color: inherit;
+}
+
+.docs-page blockquote p+p {
+    margin-top: 6px;
+}
+
+.docs-page pre {
+    margin: 8px 0;
+    padding: 8px 10px;
+    overflow-x: auto;
+    background: var(--almost-black);
+    border: 1px solid var(--border-dark);
+    font-size: 11px;
+}
+
+.docs-page pre code {
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: ui-monospace, monospace;
+    font-size: inherit;
+}
+
+.docs-page table {
+    border-collapse: collapse;
+    margin: 8px 0;
+}
+
+.docs-page th,
+.docs-page td {
+    padding: 4px 10px;
+    border: 1px solid var(--border-dark);
+    text-align: left;
+}
+
+.docs-page details {
+    margin: 10px 0;
+}
+
+.docs-page summary {
+    cursor: pointer;
+    color: var(--text);
+}
+
+@media (max-width: 700px) {
+    .docs-layout {
+        flex-direction: column;
+    }
+
+    .docs-toc {
+        position: static;
+    }
+}

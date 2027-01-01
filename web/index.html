@@ -13,21 +13,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@simonwep/pickr/dist/themes/classic.min.css"
         onerror="this.href='scripts/libs/pickr.min.css'" />
     <link rel="stylesheet" type="text/css" href="style.css">
-    <script>
-        window.applyTheme = function applyTheme() {
-            const saved = localStorage.getItem("io_cfg_theme");
-            const light = matchMedia("(prefers-color-scheme: light)").matches;
-
-            if (saved ? saved === "classic" : light) {
-                document.documentElement.dataset.theme = "classic";
-            } else {
-                delete document.documentElement.dataset.theme;
-            }
-        };
-
-        applyTheme();
-        matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
-    </script>
+    <script src="scripts/theme.js"></script>
     <!--suppress JSDeprecatedSymbols -->
     <script>if (navigator.onLine) { document.write('<script src="https://cdn.counter.dev/script.js" data-id="8990aad5-58d6-440b-9322-f04502f4214f" data-utcoffset="1"><\/script>') }</script>
 </head>
@@ -131,58 +117,14 @@
                         </div>
 
                         <div class="cfg-accordion-inner instructions">
-                            <h1>Single PC Setup</h1>
-                            <ol>
-                                <li>get the <a href="https://github.com/girlglock/input-overlay/releases"
-                                        target="_blank">input-overlay-ws</a> server and follow the setup instructions from its release page</li>
-                                <li>after its set up, go into its settings</li>
-                                <blockquote class="note note--green">right-click the tray icon -> settings</blockquote>
-                                <li>copy your auth token from the settings</li>
-                                <blockquote class="note note--green">you can change it to whatever you like in there too
-                                </blockquote>
-                                <li>paste the auth token in the auth token field above</li>
-                                <li>configure your overlay to your liking, then once done click the <code>⎘ copy url</code> button
-                                    and paste the copied url as an OBS
-                                    browser source</li>
-                            </ol>
-                            <blockquote class="note note--purple">tip: you can configure the key whitelist in the
-                                server settings to ensure you
-                                are only sending keys over your network that are configured in the overlay
-                            </blockquote>
-                            <br>
-                            <h1>Sending keys to another pc</h1>
-                            <small>(eg. from gaming to streaming pc)</small>
-                            <ol>
-                                <warning class="note note--red">this will not work with the obs-plugin version of the input-overlay-ws! you will have to use the standalone app version!</warning>
-                                <li>open the input-overlay-ws server <b>on your gaming pc</b></li>
-                                <li>right-click the tray icon -> settings -> enable the http server</li>
-                                <li>change the host of the ws server to <code>0.0.0.0</code> so it accepts connections from other pcs
-                                    <br><small>you can also use the local IPv4 address of your gaming pc instead: run <code>ipconfig</code>
-                                        in cmd and copy it (usually 192.168.0.1 or 192.168.X.X with X being 0-255)</small>
-                                </li>
-                                <li>click the <code>open in browser</code> button inside the http server settings
-                                    <br><small>it opens the hosted configurator on your gaming pc's local address</small>
-                                </li>
-                                <li>check that the address in the hosted <strong>configurator</strong> is your gaming peesees local
-                                    IPv4 address
-                                </li>
-                                <li>click the <code>⎘ copy url</code> button to copy your hosted overlay url from the
-                                    hosted configurator and add it as a browser source in your OBS running on the
-                                    streaming pc</li>
-                            </ol>
-                            <blockquote class="note note--purple">
-                                <strong>cant connect from another pc?</strong><br>
-                                Windows Firewall might block inbound connections by default. Run this in PowerShell
-                                <strong>as Administrator</strong> on your gaming pc to allow the ws server ports:
-                                <div class="fw-code-block">
-                                    <pre
-                                        id="fwCmdPre"><span class="pwsh-cmd">New-NetFirewallRule</span> <span class="pwsh-param">-DisplayName</span> <span class="pwsh-str">"input-overlay WS"</span> <span class="pwsh-param">-Direction</span> Inbound <span class="pwsh-param">-Protocol</span> TCP <span class="pwsh-param">-LocalPort</span> <span class="pwsh-num">4455</span> <span class="pwsh-param">-Action</span> Allow
-
-<span class="pwsh-cmd">New-NetFirewallRule</span> <span class="pwsh-param">-DisplayName</span> <span class="pwsh-str">"input-overlay HTTP"</span> <span class="pwsh-param">-Direction</span> Inbound <span class="pwsh-param">-Protocol</span> TCP <span class="pwsh-param">-LocalPort</span> <span class="pwsh-num">4456</span> <span class="pwsh-param">-Action</span> Allow</pre>
-                                    <button class="cfg-btn" id="fwCopyBtn">⎘ copy</button>
-                                </div>
-                                <small>adjust the port numbers if you changed them from the defaults</small>
-                            </blockquote>
+                            <h1>guides</h1>
+                            <ul class="cfg-doc-links">
+                                <li><a href="docs/#single-pc/browser-source" target="_blank">single pc setup</a></li>
+                                <li><a href="docs/#dual-pc/sending-keys" target="_blank">sending keys to another pc</a></li>
+                                <li><a href="docs/#single-pc/onscreen" target="_blank">on-screen overlay</a></li>
+                                <li><a href="docs/#installing/standalone" target="_blank">installing the standalone app</a></li>
+                                <li><a href="docs/#using/configuring" target="_blank">configuring your overlay</a></li>
+                            </ul>
                         </div>
                     </div>
 
@@ -193,24 +135,18 @@
                             <label class="cfg-label">obs plugin config</label>
                             <div class="cfg-row cfg-row--2col cfg-btn-grid">
                                 <button class="cfg-btn" id="loadjsonbtn">⟳ load json</button>
-                                <button class="cfg-btn cfg-btn--accent" id="exportjsonbtn">⭳ export json</button>
+                                <button class="cfg-btn cfg-btn--accent" id="exportjsonbtn">⭳ export config file</button>
                             </div>
                             <input type="file" id="jsonfileinput" accept=".json,application/json" style="display:none;">
                         </div>
 
                         <div class="cfg-accordion-inner instructions">
-                            <h1>OBS Plugin Setup</h1>
-                            <small>gets the inputs and renders the overlay directly inside OBS, no browser source or separate server needed</small>
-                            <ol>
-                                <li>download the latest release of the <a href="https://github.com/girlglock/input-overlay/releases"
-                                        target="_blank">input-overlay-obs-plugin</a> and follow the setup instructions from its release page</li>
-                                <li>configure your overlay to your liking, then click <code>⭳ export json</code> above</li>
-                                <li>add a new <code>Input Overlay (GG)</code> source in OBS</li>
-                                <li>in its properties choose the config file you just exported</li>
-                                <li>configure other settings to your preference</li>
-                            </ol>
-                            <blockquote class="note note--purple">you can also load your overlay config from the link if its more conveniant to you
-                            </blockquote>
+                            <h1>guides</h1>
+                            <ul class="cfg-doc-links">
+                                <li><a href="docs/#single-pc/obs-plugin" target="_blank">obs plugin setup</a></li>
+                                <li><a href="docs/#installing/obs-plugin" target="_blank">installing the obs plugin</a></li>
+                                <li><a href="docs/#using/configuring" target="_blank">configuring your overlay</a></li>
+                            </ul>
                         </div>
                     </div>
                 </div>
@@ -735,16 +671,6 @@
                 window.location.href = url.toString();
             });
 
-            document.getElementById("fwCopyBtn").addEventListener("click", () =>
-                navigator.clipboard.writeText(document.getElementById("fwCmdPre").textContent)
-            );
-
-            document.getElementById("themeToggle").addEventListener("click", () => {
-                const classic = document.documentElement.dataset.theme === "classic";
-
-                localStorage.setItem("io_cfg_theme", classic ? "2013" : "classic");
-                window.applyTheme();
-            });
 
 
         });

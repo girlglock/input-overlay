@@ -6,4 +6,4 @@ analog keyboard support comes from [Soup](https://github.com/calamity-inc/Soup) 
 
 This benefits all projects that use it rather than isolating the newly added device to this repo only :p
 
-once soup supports it, the device also needs an entry in `common/src/services/analog/catalog.rs` here (and its vendor id in the udev rule in `.github/release-notes/linux-setup.md`)
+once soup supports it, the device also needs an entry in `common/src/services/analog/catalog.rs` here (and its vendor id in the udev rule in `web/docs/pages/installing/linux-permissions.md`)

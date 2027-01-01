@@ -1504,9 +1504,9 @@ export class ConfiguratorMode {
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            flashBtn(btn, "exported!", "⭳ export json");
+            flashBtn(btn, "exported!", "⭳ export config file");
         } catch {
-            flashBtn(btn, "error", "⭳ export json");
+            flashBtn(btn, "error", "⭳ export config file");
         }
     }
 

@@ -91,9 +91,7 @@ jobs:
             echo
             echo "# **Setup:**"
             echo
-            cat .github/release-notes/windows-setup.md
-            echo
-            cat .github/release-notes/linux-setup.md
+            echo "check out the [setup guide](https://overlay.girlglock.com/docs/) for installing and setting it all up"
             echo
             cat .github/release-notes/footer.md
             echo
