@@ -1,6 +1,6 @@
 <div align="center">
 
-# input-overlay
+# scuffed input overlay
 
 **Input overlay for OBS using RawInputBuffer with analog keyboard support**
 
@@ -29,8 +29,7 @@
 <table>
   <tr>
     <td><img src="https://files.catbox.moe/qzqhnc.avif" width="400"/></td>
-    <td><img src="https://femboy.beauty/AvwAox.png" width="400"/></td>
-    <td><img src="https://femboy.beauty/B2tyyA.png" width="400"/></td>
+    <td><img width="400" src="https://github.com/user-attachments/assets/0177f38a-517b-4c66-8b07-31e43d8f4d64" /></td>
   </tr>
 </table>
 
