@@ -31,7 +31,7 @@
 - the websocket server can be turned off now (eg. if you only want the on-screen overlay)
 - the tray menu got toggles for the ws server and the on-screen overlay
 - reworked the settings window a bit since its been getting cluttered with the new stuff added
-- everything the app writes now goes into the `input-overlay-stuff` folder next to the exe.. your old config.json gets moved there automatically
+- everything the app writes now goes into `%APPDATA%\input-overlay` on windows and `~/.config/input-overlay` on linux.. your old config.json next to the exe gets moved there automatically
 - the settings window is a bit lighter to draw now too
 - added gamepad support for both on-screen and ws server.. so you dont need to rely on CEFs getgamepads() method. this will also allow dual streaming pc support for gp_ elements (CEF method of getting gamepad inputs can still be re-enabled using the web overlay under behavior->gamepad)
 - ditched webview and webkit2gtk dependencies

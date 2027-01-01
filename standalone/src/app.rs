@@ -372,7 +372,7 @@ fn apply_cpu_affinity(cores: &[u32]) {
 #[cfg(target_os = "linux")]
 fn apply_cpu_affinity(_cores: &[u32]) {}
 
-const DATA_DIR_NAME: &str = "input-overlay-stuff";
+const DATA_DIR_NAME: &str = "input-overlay";
 
 fn exe_dir() -> PathBuf {
     let exe_dir = std::env::current_exe()
@@ -391,9 +391,25 @@ fn exe_dir() -> PathBuf {
     exe_dir
 }
 
+//%APPDATA% on bimbows, $XDG_CONFIG_HOME or ~/.config on linux
+fn config_home() -> Option<PathBuf> {
+    let non_empty = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+
+    #[cfg(windows)]
+    let home = non_empty("APPDATA");
+
+    #[cfg(target_os = "linux")]
+    let home = non_empty("XDG_CONFIG_HOME").or_else(|| non_empty("HOME").map(|home| home.join(".config")));
+
+    home
+}
+
 fn prepare_data_dir() -> (PathBuf, Option<String>) {
     let exe_dir = exe_dir();
-    let data_dir = exe_dir.join(DATA_DIR_NAME);
+
+    let Some(data_dir) = config_home().map(|home| home.join(DATA_DIR_NAME)) else {
+        return (exe_dir, Some("couldnt find the config folder, using the exe folder".to_string()));
+    };
 
     if let Err(e) = std::fs::create_dir_all(&data_dir) {
         return (exe_dir, Some(format!("couldn't create {}: {e}, using the exe's folder", data_dir.display())));
