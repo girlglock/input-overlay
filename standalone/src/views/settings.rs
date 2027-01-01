@@ -1003,7 +1003,8 @@ impl SettingsView {
             let label: Element<'_, Msg> = if index == self.tab || self.hovered_tab == Some(index) {
                 ui::glow(name.to_uppercase(), 24.0)
             } else {
-                container(text(name.to_uppercase()).size(24)).padding(6).into()
+                let dimmed = Color { a: 0.5, ..ui::style::TEXT };
+                container(text(name.to_uppercase()).size(24).color(dimmed)).padding(6).into()
             };
 
             let tab = mouse_area(button(label).padding(0).style(ui::style::nav).on_press(Msg::Tab(index)))
@@ -1013,7 +1014,10 @@ impl SettingsView {
             tabs = tabs.push(tab);
         }
 
-        container(tabs).padding(iced::Padding { top: 14.0, right: 10.0, bottom: 8.0, left: 6.0 }).into()
+        //tabs not entirely on the left TODO: me thinks i can do better
+        let left = 10.0 + 2.0 + SIDE_WIDTH + 1.0 + 8.0 - 6.0;
+
+        container(tabs).padding(iced::Padding { top: 14.0, right: 10.0, bottom: 8.0, left }).into()
     }
 
     fn footer(&self) -> Element<'_, Msg> {
@@ -1124,18 +1128,9 @@ impl SettingsView {
             _ => self.input_tab(),
         };
 
-        let title = container(text(TABS[self.tab]).size(27).color(ui::style::TEXT_HOVER))
-            .padding([4, 10])
-            .style(ui::style::panel);
-
-        let page = column![
-            title,
-
-            scrollable(content.spacing(8).padding(iced::Padding::default().right(14)))
-                .style(ui::style::scrollbar)
-                .height(Length::Fill),
-        ]
-        .spacing(8);
+        let page = scrollable(content.spacing(8).padding(iced::Padding::default().right(14)))
+            .style(ui::style::scrollbar)
+            .height(Length::Fill);
 
         container(page)
             .padding(8)
